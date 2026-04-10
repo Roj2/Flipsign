@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+venv/
+*.log
+*.mp4
+schedule.json
+notes/
