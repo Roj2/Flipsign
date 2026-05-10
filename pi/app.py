@@ -112,23 +112,19 @@ def scheduler_loop():
                 now   = datetime.now()
                 today = now.strftime('%Y-%m-%d')
                 hhmm  = now.strftime('%H:%M')
-
                 if hhmm == sched['open_time'] and _last_open_date != today:
                     _last_open_date = today
                     print(f'[Scheduler] OPEN triggered at {hhmm}')
                     threading.Thread(target=action_open, daemon=True).start()
-
                 if hhmm == sched['close_time'] and _last_close_date != today:
                     _last_close_date = today
                     print(f'[Scheduler] CLOSE triggered at {hhmm}')
                     threading.Thread(target=action_close, daemon=True).start()
-
         except Exception as e:
             print(f'[Scheduler] Error: {e}')
-
         time.sleep(30)
 
-# ─── HTML Template ────────────────────────────────────────────────────────────
+# ─── HTML ─────────────────────────────────────────────────────────────────────
 
 HTML = '''<!DOCTYPE html>
 <html>
@@ -148,6 +144,8 @@ HTML = '''<!DOCTYPE html>
         button:active { opacity: .7; }
         .btn-open      { background: #00ff88; color: #000; }
         .btn-close     { background: #ff3c3c; color: #fff; }
+        .btn-vid-open  { background: #1a2a1a; color: #00ff88; border: 1px solid #00ff8844; font-size: 14px; }
+        .btn-vid-close { background: #2a1a1a; color: #ff6666; border: 1px solid #ff444444; font-size: 14px; }
         .btn-upload    { background: #2a2a2a; color: #fff; border: 1px solid #333; }
         .btn-reset     { background: #1a1a2a; color: #8888ff; border: 1px solid #4444aa; font-size: 13px; padding: 9px; }
         .btn-reset-all { background: #1a1a2a; color: #aaaaff; border: 1px solid #5555bb; font-size: 14px; }
@@ -167,25 +165,37 @@ HTML = '''<!DOCTYPE html>
         .progress-bar { height:100%; background:#00ff88; border-radius:2px; width:0%; transition:width .3s; }
         .divider { border:none; border-top:1px solid #222; margin:10px 0; }
         .reset-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+        .vid-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:4px; }
         .warning-text { font-size:10px; color:#333; text-align:center; margin-top:6px; }
         .time-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:8px 0; }
         .time-group label { font-size:11px; color:#555; display:block; margin-bottom:4px; text-transform:uppercase; letter-spacing:1px; }
         .clock-row { text-align:center; font-size:12px; color:#444; margin-top:8px; }
         .clock-row span { color:#00ff88; }
         .next-info { font-size:11px; color:#333; text-align:center; margin-top:4px; }
-        .delay-note { font-size:10px; color:#444; text-align:center; margin-top:6px; }
+        .delay-note { font-size:10px; color:#333; text-align:center; margin-top:6px; }
+        .sub-label { font-size:10px; color:#444; text-align:center; margin-bottom:6px; }
     </style>
 </head>
 <body>
 <h1>FlipSign Control <span class="badge">mpv</span></h1>
 <p class="ip">192.168.4.1:5000 &nbsp;|&nbsp; FlipSign-001</p>
 
-<!-- ── SECTION 1 ── -->
+<!-- ══ SECTION 1: VIDEO ══ -->
 <div class="section-title">▶ Section 1 — Video</div>
 
 <div class="card">
     <h2>Now Playing</h2>
     <div class="now-playing" id="now-playing">— tap a button below to control —</div>
+</div>
+
+<div class="card">
+    <h2>Video Only — Demo Control</h2>
+    <p class="sub-label">Switches video only — no motor</p>
+    <div class="vid-row">
+        <button class="btn-vid-open" onclick="videoOnly('open')">▶ Play OPEN</button>
+        <button class="btn-vid-close" onclick="videoOnly('close')">▶ Play CLOSED</button>
+    </div>
+    <div id="status-video" class="status"></div>
 </div>
 
 <div class="card">
@@ -212,14 +222,14 @@ HTML = '''<!DOCTYPE html>
     <div id="status-reset" class="status"></div>
 </div>
 
-<!-- ── SECTION 2 ── -->
+<!-- ══ SECTION 2: SIGN CONTROL ══ -->
 <div class="section-title">⚙ Section 2 — Sign Control</div>
 
 <div class="card">
     <h2>Manual Control</h2>
+    <p class="sub-label">Motor fires first → video switches after 2 seconds</p>
     <button class="btn-open" onclick="triggerAction('open')">▶ OPEN NOW</button>
     <button class="btn-close" onclick="triggerAction('close')">▶ CLOSE NOW</button>
-    <p class="delay-note">Motor fires first → video switches after 2 seconds</p>
     <div id="status-manual" class="status"></div>
 </div>
 
@@ -277,7 +287,20 @@ function updateNextInfo() {
     document.getElementById('next-info').textContent = next;
 }
 
-// Actions
+// Section 1 — video only (no motor)
+function videoOnly(action) {
+    const label = action === 'open' ? 'OPEN.mp4' : 'CLOSED.mp4';
+    showStatus('Switching to ' + label + '...', true, 'status-video');
+    fetch('/video?action=' + action)
+        .then(r => r.json())
+        .then(d => {
+            showStatus(d.status, d.ok, 'status-video');
+            document.getElementById('now-playing').innerHTML = 'Playing: <span>' + label + '</span>';
+        })
+        .catch(() => showStatus('Error', false, 'status-video'));
+}
+
+// Section 2 — motor + video
 function triggerAction(action) {
     const label = action === 'open' ? 'OPEN' : 'CLOSE';
     showStatus('Motor firing → ' + label + '...', true, 'status-manual');
@@ -316,7 +339,6 @@ function toggleSchedule() {
         });
 }
 
-// Upload
 function upload() {
     const file = document.getElementById('file').files[0];
     const slot = document.getElementById('slot').value;
@@ -331,7 +353,7 @@ function upload() {
     xhr.open('POST', '/upload');
     xhr.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = Math.round(e.loaded/e.total*100)+'%'; };
     xhr.onload = () => { wrap.style.display='none'; const d=JSON.parse(xhr.responseText); showStatus(d.status,d.ok,'status-upload'); };
-    xhr.onerror = () => { wrap.style.display='none'; showStatus('Upload failed','status-upload'); };
+    xhr.onerror = () => { wrap.style.display='none'; showStatus('Upload failed', false, 'status-upload'); };
     xhr.send(fd);
 }
 
@@ -367,6 +389,20 @@ def index():
         enabled=sched['enabled'])
 
 
+# Section 1 — video only, no motor
+@app.route('/video')
+def video_only():
+    action = request.args.get('action', '')
+    if action == 'open':
+        switch_video('OPEN.mp4')
+        return jsonify({'ok': True, 'status': 'Playing OPEN.mp4'})
+    elif action == 'close':
+        switch_video('CLOSED.mp4')
+        return jsonify({'ok': True, 'status': 'Playing CLOSED.mp4'})
+    return jsonify({'ok': False, 'status': 'Unknown action'})
+
+
+# Section 2 — motor + video
 @app.route('/action')
 def action():
     cmd = request.args.get('cmd', '')
@@ -377,18 +413,6 @@ def action():
         threading.Thread(target=action_close, daemon=True).start()
         return jsonify({'ok': True, 'status': 'Motor CLOSE fired → video in 2s'})
     return jsonify({'ok': False, 'status': 'Unknown command'})
-
-
-@app.route('/control')
-def control():
-    action_cmd = request.args.get('action', '')
-    if action_cmd == 'open':
-        threading.Thread(target=action_open, daemon=True).start()
-        return jsonify({'status': 'Opening...'})
-    elif action_cmd == 'close':
-        threading.Thread(target=action_close, daemon=True).start()
-        return jsonify({'status': 'Closing...'})
-    return jsonify({'status': 'Unknown'})
 
 
 @app.route('/schedule', methods=['POST'])
