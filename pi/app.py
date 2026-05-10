@@ -5,6 +5,9 @@ import socket
 import time
 import threading
 import shutil
+import serial
+import json
+from datetime import datetime
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024  # 500MB
@@ -12,35 +15,43 @@ app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024  # 500MB
 UPLOAD_FOLDER   = '/home/raymond/flip-sign'
 DEFAULTS_FOLDER = '/home/raymond/flip-sign/defaults'
 MPV_SOCKET      = '/tmp/mpvsocket'
+SCHEDULE_FILE   = '/home/raymond/flip-sign/schedule.json'
+UART_PORT       = '/dev/serial0'
+UART_BAUD       = 115200
+MOTOR_DELAY     = 2  # seconds: motor fires first, video switches after this delay
+
+# ─── UART ─────────────────────────────────────────────────────────────────────
+
+def send_uart(command):
+    try:
+        with serial.Serial(UART_PORT, UART_BAUD, timeout=2) as ser:
+            time.sleep(0.1)
+            ser.write((command + '\n').encode())
+            print(f'[UART] Sent: {command}')
+    except Exception as e:
+        print(f'[UART] Error: {e}')
 
 # ─── mpv control ──────────────────────────────────────────────────────────────
 
 def start_mpv(filename):
-    """Start mpv with IPC socket."""
     subprocess.run(['pkill', 'mpv'], capture_output=True)
     time.sleep(0.5)
     subprocess.Popen([
-        'mpv',
-        '--loop=inf',
-        '--fullscreen',
-        '--no-osd-bar',
-        '--no-terminal',
+        'mpv', '--loop=inf', '--fullscreen', '--no-osd-bar', '--no-terminal',
         f'--input-ipc-server={MPV_SOCKET}',
         os.path.join(UPLOAD_FOLDER, filename)
     ], env={**os.environ, 'DISPLAY': ':0'})
     time.sleep(1.5)
 
 def send_mpv_command(command):
-    """Send a JSON command to the mpv IPC socket."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
             s.connect(MPV_SOCKET)
             s.sendall((command + '\n').encode())
     except Exception as e:
-        print(f'mpv IPC error: {e}')
+        print(f'[mpv] IPC error: {e}')
 
 def switch_video(filename):
-    """Seamlessly switch video via mpv IPC — no flash, no gap."""
     filepath = os.path.join(UPLOAD_FOLDER, filename)
     if os.path.exists(MPV_SOCKET):
         try:
@@ -51,174 +62,355 @@ def switch_video(filename):
     start_mpv(filename)
 
 def ensure_mpv_running():
-    """Launch mpv with OPEN.mp4 on startup."""
     if not os.path.exists(MPV_SOCKET):
         start_mpv('OPEN.mp4')
 
-# ─── Routes ───────────────────────────────────────────────────────────────────
+# ─── Actions: motor first, video after delay ──────────────────────────────────
 
-@app.route('/')
-def index():
-    return render_template_string('''
-<!DOCTYPE html>
+def action_open():
+    print(f'[ACTION] OPEN — motor firing')
+    send_uart('OPEN')
+    time.sleep(MOTOR_DELAY)
+    print(f'[ACTION] OPEN — switching video')
+    switch_video('OPEN.mp4')
+
+def action_close():
+    print(f'[ACTION] CLOSE — motor firing')
+    send_uart('CLOSE')
+    time.sleep(MOTOR_DELAY)
+    print(f'[ACTION] CLOSE — switching video')
+    switch_video('CLOSED.mp4')
+
+# ─── Schedule ─────────────────────────────────────────────────────────────────
+
+def default_schedule():
+    return {'open_time': '06:00', 'close_time': '17:00', 'enabled': True}
+
+def load_schedule():
+    if os.path.exists(SCHEDULE_FILE):
+        try:
+            with open(SCHEDULE_FILE) as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return default_schedule()
+
+def save_schedule(data):
+    with open(SCHEDULE_FILE, 'w') as f:
+        json.dump(data, f)
+
+_last_open_date  = None
+_last_close_date = None
+
+def scheduler_loop():
+    global _last_open_date, _last_close_date
+    print('[Scheduler] Started — checking every 30s')
+    while True:
+        try:
+            sched = load_schedule()
+            if sched.get('enabled', True):
+                now   = datetime.now()
+                today = now.strftime('%Y-%m-%d')
+                hhmm  = now.strftime('%H:%M')
+
+                if hhmm == sched['open_time'] and _last_open_date != today:
+                    _last_open_date = today
+                    print(f'[Scheduler] OPEN triggered at {hhmm}')
+                    threading.Thread(target=action_open, daemon=True).start()
+
+                if hhmm == sched['close_time'] and _last_close_date != today:
+                    _last_close_date = today
+                    print(f'[Scheduler] CLOSE triggered at {hhmm}')
+                    threading.Thread(target=action_close, daemon=True).start()
+
+        except Exception as e:
+            print(f'[Scheduler] Error: {e}')
+
+        time.sleep(30)
+
+# ─── HTML Template ────────────────────────────────────────────────────────────
+
+HTML = '''<!DOCTYPE html>
 <html>
 <head>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>FlipSign Control</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: Arial; background: #0a0a0a; color: #fff; padding: 20px; max-width: 480px; margin: auto; }
-        h1 { color: #00ff88; font-size: 22px; text-align: center; margin-bottom: 4px; }
-        .ip { text-align: center; color: #444; font-size: 12px; margin-bottom: 20px; }
-        .badge { display: inline-block; background: #1a2a1a; color: #00ff88; border: 1px solid #00ff8844; border-radius: 4px; font-size: 11px; padding: 2px 8px; margin-left: 6px; }
-        .card { background: #1a1a1a; border-radius: 12px; padding: 20px; margin: 14px 0; }
-        .card h2 { font-size: 12px; color: #666; margin: 0 0 14px; text-transform: uppercase; letter-spacing: 2px; }
-        button { width: 100%; padding: 14px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin: 6px 0; transition: opacity .2s; }
+        body { font-family: Arial; background: #0a0a0a; color: #fff; padding: 16px; max-width: 480px; margin: auto; }
+        h1 { color: #00ff88; font-size: 20px; text-align: center; margin-bottom: 2px; }
+        .ip { text-align: center; color: #444; font-size: 11px; margin-bottom: 16px; }
+        .badge { display: inline-block; background: #1a2a1a; color: #00ff88; border: 1px solid #00ff8844; border-radius: 4px; font-size: 10px; padding: 2px 6px; margin-left: 4px; }
+        .section-title { font-size: 11px; color: #00ff88; letter-spacing: 3px; text-transform: uppercase; margin: 20px 0 10px; padding-bottom: 6px; border-bottom: 1px solid #1a1a1a; }
+        .card { background: #1a1a1a; border-radius: 10px; padding: 16px; margin: 10px 0; }
+        .card h2 { font-size: 11px; color: #555; margin: 0 0 12px; text-transform: uppercase; letter-spacing: 2px; }
+        button { width: 100%; padding: 13px; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; margin: 5px 0; transition: opacity .15s; }
         button:active { opacity: .7; }
         .btn-open      { background: #00ff88; color: #000; }
         .btn-close     { background: #ff3c3c; color: #fff; }
         .btn-upload    { background: #2a2a2a; color: #fff; border: 1px solid #333; }
-        .btn-upload:hover { background: #333; }
-        .btn-reset     { background: #1a1a2a; color: #8888ff; border: 1px solid #4444aa; font-size: 14px; padding: 10px; }
-        .btn-reset:hover { background: #22224a; }
-        .btn-reset-all { background: #1a1a2a; color: #aaaaff; border: 1px solid #5555bb; font-size: 15px; }
-        .btn-reset-all:hover { background: #22224a; }
-        input[type=file] { width: 100%; padding: 10px; background: #111; border: 1px solid #2a2a2a; border-radius: 8px; color: #fff; margin: 8px 0; font-size: 13px; }
-        select { width: 100%; padding: 12px; background: #111; border: 1px solid #2a2a2a; border-radius: 8px; color: #fff; margin: 8px 0; font-size: 14px; }
-        .status { text-align: center; padding: 12px; border-radius: 8px; margin-top: 12px; display: none; font-size: 14px; }
-        .ok  { background: #0a2a1a; color: #00ff88; border: 1px solid #00ff8844; }
-        .err { background: #2a0a0a; color: #ff3c3c; border: 1px solid #ff3c3c44; }
-        .now-playing { background: #111; border: 1px solid #222; border-radius: 8px; padding: 10px 14px; margin-bottom: 6px; font-size: 13px; color: #666; text-align: center; }
-        .now-playing span { color: #00ff88; font-weight: bold; }
-        .progress { width: 100%; height: 4px; background: #222; border-radius: 2px; margin: 8px 0; overflow: hidden; display: none; }
-        .progress-bar { height: 100%; background: #00ff88; border-radius: 2px; width: 0%; transition: width .3s; }
-        .divider { border: none; border-top: 1px solid #2a2a2a; margin: 12px 0; }
-        .reset-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-        .warning-text { font-size: 11px; color: #444; text-align: center; margin-top: 8px; }
+        .btn-reset     { background: #1a1a2a; color: #8888ff; border: 1px solid #4444aa; font-size: 13px; padding: 9px; }
+        .btn-reset-all { background: #1a1a2a; color: #aaaaff; border: 1px solid #5555bb; font-size: 14px; }
+        .btn-save      { background: #1a2a1a; color: #00ff88; border: 1px solid #00ff8844; font-size: 14px; }
+        .btn-on        { background: #1a2a1a; color: #00ff88; border: 1px solid #00ff8844; font-size: 13px; padding: 10px; }
+        .btn-off       { background: #2a1a1a; color: #ff6666; border: 1px solid #ff444444; font-size: 13px; padding: 10px; }
+        input[type=file]{ width:100%; padding:9px; background:#111; border:1px solid #2a2a2a; border-radius:8px; color:#fff; margin:6px 0; font-size:12px; }
+        select { width:100%; padding:10px; background:#111; border:1px solid #2a2a2a; border-radius:8px; color:#fff; margin:6px 0; font-size:13px; }
+        input[type=time]{ width:100%; padding:10px; background:#111; border:1px solid #2a2a2a; border-radius:8px; color:#00ff88; font-size:22px; text-align:center; margin:6px 0; }
+        input[type=time]::-webkit-calendar-picker-indicator { filter: invert(1); }
+        .status { text-align:center; padding:10px; border-radius:8px; margin-top:10px; display:none; font-size:13px; }
+        .ok  { background:#0a2a1a; color:#00ff88; border:1px solid #00ff8844; }
+        .err { background:#2a0a0a; color:#ff3c3c; border:1px solid #ff3c3c44; }
+        .now-playing { background:#111; border:1px solid #1a1a1a; border-radius:8px; padding:9px 12px; font-size:12px; color:#555; text-align:center; margin-bottom:8px; }
+        .now-playing span { color:#00ff88; font-weight:bold; }
+        .progress { width:100%; height:3px; background:#222; border-radius:2px; margin:6px 0; overflow:hidden; display:none; }
+        .progress-bar { height:100%; background:#00ff88; border-radius:2px; width:0%; transition:width .3s; }
+        .divider { border:none; border-top:1px solid #222; margin:10px 0; }
+        .reset-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+        .warning-text { font-size:10px; color:#333; text-align:center; margin-top:6px; }
+        .time-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:8px 0; }
+        .time-group label { font-size:11px; color:#555; display:block; margin-bottom:4px; text-transform:uppercase; letter-spacing:1px; }
+        .clock-row { text-align:center; font-size:12px; color:#444; margin-top:8px; }
+        .clock-row span { color:#00ff88; }
+        .next-info { font-size:11px; color:#333; text-align:center; margin-top:4px; }
+        .delay-note { font-size:10px; color:#444; text-align:center; margin-top:6px; }
     </style>
 </head>
 <body>
-    <h1>FlipSign Control <span class="badge">mpv</span></h1>
-    <p class="ip">192.168.4.1:5000 &nbsp;|&nbsp; FlipSign-001</p>
+<h1>FlipSign Control <span class="badge">mpv</span></h1>
+<p class="ip">192.168.4.1:5000 &nbsp;|&nbsp; FlipSign-001</p>
 
-    <div class="card">
-        <h2>Now Playing</h2>
-        <div class="now-playing" id="now-playing">— tap a button to control —</div>
+<!-- ── SECTION 1 ── -->
+<div class="section-title">▶ Section 1 — Video</div>
+
+<div class="card">
+    <h2>Now Playing</h2>
+    <div class="now-playing" id="now-playing">— tap a button below to control —</div>
+</div>
+
+<div class="card">
+    <h2>Upload Video</h2>
+    <select id="slot">
+        <option value="OPEN.mp4">Replace OPEN.mp4</option>
+        <option value="CLOSED.mp4">Replace CLOSED.mp4</option>
+    </select>
+    <input type="file" id="file" accept="video/mp4">
+    <div class="progress" id="progress-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+    <button class="btn-upload" onclick="upload()">⬆ Upload Video</button>
+    <div id="status-upload" class="status"></div>
+</div>
+
+<div class="card">
+    <h2>Reset to Default Video</h2>
+    <div class="reset-row">
+        <button class="btn-reset" onclick="resetVideo('OPEN.mp4')">↩ Reset OPEN</button>
+        <button class="btn-reset" onclick="resetVideo('CLOSED.mp4')">↩ Reset CLOSED</button>
     </div>
+    <hr class="divider">
+    <button class="btn-reset-all" onclick="resetAll()">↩ Reset Both to Default</button>
+    <p class="warning-text">Restores original factory videos.</p>
+    <div id="status-reset" class="status"></div>
+</div>
 
-    <div class="card">
-        <h2>Manual Control</h2>
-        <button class="btn-open" onclick="control(\'open\')">▶ OPEN</button>
-        <button class="btn-close" onclick="control(\'close\')">▶ CLOSED</button>
-    </div>
+<!-- ── SECTION 2 ── -->
+<div class="section-title">⚙ Section 2 — Sign Control</div>
 
-    <div class="card">
-        <h2>Upload Video</h2>
-        <select id="slot">
-            <option value="OPEN.mp4">Replace OPEN.mp4</option>
-            <option value="CLOSED.mp4">Replace CLOSED.mp4</option>
-        </select>
-        <input type="file" id="file" accept="video/mp4">
-        <div class="progress" id="progress-wrap">
-            <div class="progress-bar" id="progress-bar"></div>
+<div class="card">
+    <h2>Manual Control</h2>
+    <button class="btn-open" onclick="triggerAction('open')">▶ OPEN NOW</button>
+    <button class="btn-close" onclick="triggerAction('close')">▶ CLOSE NOW</button>
+    <p class="delay-note">Motor fires first → video switches after 2 seconds</p>
+    <div id="status-manual" class="status"></div>
+</div>
+
+<div class="card">
+    <h2>Schedule — Auto Open / Close</h2>
+    <div class="time-row">
+        <div class="time-group">
+            <label>Open Time</label>
+            <input type="time" id="open-time" value="{{ open_time }}">
         </div>
-        <button class="btn-upload" onclick="upload()">⬆ Upload Video</button>
-        <div id="status" class="status"></div>
-    </div>
-
-    <div class="card">
-        <h2>Reset to Default Video</h2>
-        <div class="reset-row">
-            <button class="btn-reset" onclick="resetVideo(\'OPEN.mp4\')">↩ Reset OPEN</button>
-            <button class="btn-reset" onclick="resetVideo(\'CLOSED.mp4\')">↩ Reset CLOSED</button>
+        <div class="time-group">
+            <label>Close Time</label>
+            <input type="time" id="close-time" value="{{ close_time }}">
         </div>
-        <hr class="divider">
-        <button class="btn-reset-all" onclick="resetAll()">↩ Reset Both to Default</button>
-        <p class="warning-text">Restores original factory videos provided with the device.</p>
-        <div id="status-reset" class="status"></div>
     </div>
+    <button class="btn-save" onclick="saveSchedule()">💾 Save Schedule</button>
+    <hr class="divider">
+    <button class="{{ 'btn-on' if enabled else 'btn-off' }}" id="toggle-btn" onclick="toggleSchedule()">
+        {{ '✅ Schedule ENABLED' if enabled else '⛔ Schedule DISABLED' }}
+    </button>
+    <div class="clock-row">Current time: <span id="clock">--:--:--</span></div>
+    <div class="next-info" id="next-info">Next trigger: checking...</div>
+    <div id="status-schedule" class="status"></div>
+</div>
 
-    <script>
-    function control(action) {
-        const label = action === \'open\' ? \'OPEN.mp4\' : \'CLOSED.mp4\';
-        document.getElementById(\'now-playing\').innerHTML = \'Switching to <span>\' + label + \'</span>...\';
-        fetch(\'/control?action=\' + action)
-            .then(r => r.json())
-            .then(() => {
-                document.getElementById(\'now-playing\').innerHTML = \'Playing: <span>\' + label + \'</span>\';
-            })
-            .catch(() => {
-                document.getElementById(\'now-playing\').textContent = \'Error — check RPi\';
-            });
-    }
+<script>
+// Clock
+function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').textContent = now.toLocaleTimeString();
+    updateNextInfo();
+}
+setInterval(updateClock, 1000);
+updateClock();
 
-    function upload() {
-        const file = document.getElementById(\'file\').files[0];
-        const slot = document.getElementById(\'slot\').value;
-        if (!file) { showStatus(\'Please select a video file first\', false, \'status\'); return; }
-        const fd = new FormData();
-        fd.append(\'file\', file);
-        fd.append(\'slot\', slot);
-        const wrap = document.getElementById(\'progress-wrap\');
-        const bar  = document.getElementById(\'progress-bar\');
-        wrap.style.display = \'block\';
-        bar.style.width = \'0%\';
-        showStatus(\'Uploading \' + file.name + \'...\', true, \'status\');
-        const xhr = new XMLHttpRequest();
-        xhr.open(\'POST\', \'/upload\');
-        xhr.upload.onprogress = e => {
-            if (e.lengthComputable) bar.style.width = Math.round(e.loaded / e.total * 100) + \'%\';
-        };
-        xhr.onload = () => {
-            wrap.style.display = \'none\';
-            const d = JSON.parse(xhr.responseText);
-            showStatus(d.status, d.ok, \'status\');
-        };
-        xhr.onerror = () => {
-            wrap.style.display = \'none\';
-            showStatus(\'Upload failed — check connection\', false, \'status\');
-        };
-        xhr.send(fd);
-    }
+function fmt12(t) {
+    let [h, m] = t.split(':').map(Number);
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return h + ':' + String(m).padStart(2,'0') + ' ' + ap;
+}
 
-    function resetVideo(slot) {
-        if (!confirm(\'Reset \' + slot + \' to the original default video?\')) return;
-        showStatus(\'Restoring \' + slot + \'...\', true, \'status-reset\');
-        fetch(\'/reset?slot=\' + slot)
-            .then(r => r.json())
-            .then(d => showStatus(d.status, d.ok, \'status-reset\'));
-    }
+function updateNextInfo() {
+    const now = new Date();
+    const ot = document.getElementById('open-time').value;
+    const ct = document.getElementById('close-time').value;
+    if (!ot || !ct) return;
+    const nowM  = now.getHours()*60 + now.getMinutes();
+    const openM = parseInt(ot.split(':')[0])*60 + parseInt(ot.split(':')[1]);
+    const closeM= parseInt(ct.split(':')[0])*60 + parseInt(ct.split(':')[1]);
+    let next = '';
+    if (nowM < openM)       next = 'Next: OPEN at '  + fmt12(ot);
+    else if (nowM < closeM) next = 'Next: CLOSE at ' + fmt12(ct);
+    else                    next = 'Next: OPEN tomorrow at ' + fmt12(ot);
+    document.getElementById('next-info').textContent = next;
+}
 
-    function resetAll() {
-        if (!confirm(\'Reset BOTH videos to factory defaults?\')) return;
-        showStatus(\'Restoring both videos...\', true, \'status-reset\');
-        fetch(\'/reset?slot=all\')
-            .then(r => r.json())
-            .then(d => showStatus(d.status, d.ok, \'status-reset\'));
-    }
+// Actions
+function triggerAction(action) {
+    const label = action === 'open' ? 'OPEN' : 'CLOSE';
+    showStatus('Motor firing → ' + label + '...', true, 'status-manual');
+    document.getElementById('now-playing').innerHTML = 'Switching to <span>' + label + '.mp4</span>...';
+    fetch('/action?cmd=' + action)
+        .then(r => r.json())
+        .then(d => {
+            showStatus(d.status, d.ok, 'status-manual');
+            setTimeout(() => {
+                document.getElementById('now-playing').innerHTML = 'Playing: <span>' + label + '.mp4</span>';
+            }, 2200);
+        })
+        .catch(() => showStatus('Error — check connections', false, 'status-manual'));
+}
 
-    function showStatus(msg, ok, elId) {
-        const el = document.getElementById(elId);
-        el.textContent = msg;
-        el.className = \'status \' + (ok ? \'ok\' : \'err\');
-        el.style.display = \'block\';
-    }
-    </script>
+function saveSchedule() {
+    const ot = document.getElementById('open-time').value;
+    const ct = document.getElementById('close-time').value;
+    if (!ot || !ct) { showStatus('Please set both times', false, 'status-schedule'); return; }
+    showStatus('Saving...', true, 'status-schedule');
+    fetch('/schedule', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({open_time: ot, close_time: ct})
+    }).then(r => r.json()).then(d => { showStatus(d.status, d.ok, 'status-schedule'); updateNextInfo(); });
+}
+
+function toggleSchedule() {
+    fetch('/schedule/toggle', {method: 'POST'})
+        .then(r => r.json())
+        .then(d => {
+            const btn = document.getElementById('toggle-btn');
+            btn.textContent = d.enabled ? '✅ Schedule ENABLED' : '⛔ Schedule DISABLED';
+            btn.className   = d.enabled ? 'btn-on' : 'btn-off';
+            showStatus(d.status, true, 'status-schedule');
+        });
+}
+
+// Upload
+function upload() {
+    const file = document.getElementById('file').files[0];
+    const slot = document.getElementById('slot').value;
+    if (!file) { showStatus('Please select a video file first', false, 'status-upload'); return; }
+    const fd = new FormData();
+    fd.append('file', file); fd.append('slot', slot);
+    const wrap = document.getElementById('progress-wrap');
+    const bar  = document.getElementById('progress-bar');
+    wrap.style.display = 'block'; bar.style.width = '0%';
+    showStatus('Uploading ' + file.name + '...', true, 'status-upload');
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/upload');
+    xhr.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = Math.round(e.loaded/e.total*100)+'%'; };
+    xhr.onload = () => { wrap.style.display='none'; const d=JSON.parse(xhr.responseText); showStatus(d.status,d.ok,'status-upload'); };
+    xhr.onerror = () => { wrap.style.display='none'; showStatus('Upload failed','status-upload'); };
+    xhr.send(fd);
+}
+
+function resetVideo(slot) {
+    if (!confirm('Reset ' + slot + ' to default?')) return;
+    showStatus('Restoring...', true, 'status-reset');
+    fetch('/reset?slot=' + slot).then(r=>r.json()).then(d=>showStatus(d.status,d.ok,'status-reset'));
+}
+
+function resetAll() {
+    if (!confirm('Reset BOTH videos to factory defaults?')) return;
+    showStatus('Restoring both...', true, 'status-reset');
+    fetch('/reset?slot=all').then(r=>r.json()).then(d=>showStatus(d.status,d.ok,'status-reset'));
+}
+
+function showStatus(msg, ok, elId) {
+    const el = document.getElementById(elId);
+    el.textContent = msg;
+    el.className = 'status ' + (ok ? 'ok' : 'err');
+    el.style.display = 'block';
+}
+</script>
 </body>
-</html>
-''')
+</html>'''
+
+
+@app.route('/')
+def index():
+    sched = load_schedule()
+    return render_template_string(HTML,
+        open_time=sched['open_time'],
+        close_time=sched['close_time'],
+        enabled=sched['enabled'])
+
+
+@app.route('/action')
+def action():
+    cmd = request.args.get('cmd', '')
+    if cmd == 'open':
+        threading.Thread(target=action_open, daemon=True).start()
+        return jsonify({'ok': True, 'status': 'Motor OPEN fired → video in 2s'})
+    elif cmd == 'close':
+        threading.Thread(target=action_close, daemon=True).start()
+        return jsonify({'ok': True, 'status': 'Motor CLOSE fired → video in 2s'})
+    return jsonify({'ok': False, 'status': 'Unknown command'})
 
 
 @app.route('/control')
 def control():
-    action = request.args.get('action')
-    if action == 'open':
-        switch_video('OPEN.mp4')
-        return jsonify({'status': 'Playing OPEN.mp4'})
-    elif action == 'close':
-        switch_video('CLOSED.mp4')
-        return jsonify({'status': 'Playing CLOSED.mp4'})
-    return jsonify({'status': 'Unknown action'})
+    action_cmd = request.args.get('action', '')
+    if action_cmd == 'open':
+        threading.Thread(target=action_open, daemon=True).start()
+        return jsonify({'status': 'Opening...'})
+    elif action_cmd == 'close':
+        threading.Thread(target=action_close, daemon=True).start()
+        return jsonify({'status': 'Closing...'})
+    return jsonify({'status': 'Unknown'})
+
+
+@app.route('/schedule', methods=['POST'])
+def set_schedule():
+    try:
+        data = request.get_json()
+        sched = load_schedule()
+        sched['open_time']  = data.get('open_time',  sched['open_time'])
+        sched['close_time'] = data.get('close_time', sched['close_time'])
+        save_schedule(sched)
+        return jsonify({'ok': True, 'status': f"Saved: OPEN {sched['open_time']} / CLOSE {sched['close_time']}"})
+    except Exception as e:
+        return jsonify({'ok': False, 'status': str(e)})
+
+
+@app.route('/schedule/toggle', methods=['POST'])
+def toggle_schedule():
+    sched = load_schedule()
+    sched['enabled'] = not sched.get('enabled', True)
+    save_schedule(sched)
+    state = 'enabled' if sched['enabled'] else 'disabled'
+    return jsonify({'ok': True, 'enabled': sched['enabled'], 'status': f'Schedule {state}'})
 
 
 @app.route('/upload', methods=['POST'])
@@ -240,19 +432,16 @@ def upload():
 def reset():
     slot = request.args.get('slot', '')
     slots = ['OPEN.mp4', 'CLOSED.mp4'] if slot == 'all' else [slot]
-
     if not slots or (len(slots) == 1 and slots[0] not in ['OPEN.mp4', 'CLOSED.mp4']):
         return jsonify({'ok': False, 'status': 'Invalid slot'})
-
     restored = []
     for s in slots:
         src  = os.path.join(DEFAULTS_FOLDER, s)
         dest = os.path.join(UPLOAD_FOLDER, s)
         if not os.path.exists(src):
-            return jsonify({'ok': False, 'status': f'Default not found: {s}. Run: cp ~/flip-sign/OPEN.mp4 ~/flip-sign/defaults/'})
+            return jsonify({'ok': False, 'status': f'Default not found: {s}'})
         shutil.copy2(src, dest)
         restored.append(s)
-
     switch_video(restored[0])
     label = 'Both videos' if len(restored) == 2 else restored[0]
     return jsonify({'ok': True, 'status': f'{label} restored to default!'})
@@ -260,4 +449,5 @@ def reset():
 
 if __name__ == '__main__':
     threading.Thread(target=ensure_mpv_running, daemon=True).start()
+    threading.Thread(target=scheduler_loop, daemon=True).start()
     app.run(host='0.0.0.0', port=5000, debug=False)
