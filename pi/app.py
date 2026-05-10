@@ -99,30 +99,45 @@ def save_schedule(data):
     with open(SCHEDULE_FILE, 'w') as f:
         json.dump(data, f)
 
+def time_matches(target_hhmm):
+    """Returns True if current time HH:MM matches target exactly."""
+    try:
+        now = datetime.now()
+        now_mins = now.hour * 60 + now.minute
+        t = target_hhmm.split(':')
+        target_mins = int(t[0]) * 60 + int(t[1])
+        return now_mins == target_mins
+    except Exception:
+        return False
+
 _last_open_date  = None
 _last_close_date = None
 
 def scheduler_loop():
     global _last_open_date, _last_close_date
-    print('[Scheduler] Started — checking every 30s')
+    print('[Scheduler] Started — checking every 5s')
     while True:
         try:
             sched = load_schedule()
             if sched.get('enabled', True):
-                now   = datetime.now()
-                today = now.strftime('%Y-%m-%d')
-                hhmm  = now.strftime('%H:%M')
-                if hhmm == sched['open_time'] and _last_open_date != today:
+                today = datetime.now().strftime('%Y-%m-%d')
+
+                if time_matches(sched['open_time']) and _last_open_date != today:
                     _last_open_date = today
-                    print(f'[Scheduler] OPEN triggered at {hhmm}')
+                    now_str = datetime.now().strftime('%H:%M')
+                    print(f'[Scheduler] OPEN triggered at {now_str}')
                     threading.Thread(target=action_open, daemon=True).start()
-                if hhmm == sched['close_time'] and _last_close_date != today:
+
+                if time_matches(sched['close_time']) and _last_close_date != today:
                     _last_close_date = today
-                    print(f'[Scheduler] CLOSE triggered at {hhmm}')
+                    now_str = datetime.now().strftime('%H:%M')
+                    print(f'[Scheduler] CLOSE triggered at {now_str}')
                     threading.Thread(target=action_close, daemon=True).start()
+
         except Exception as e:
             print(f'[Scheduler] Error: {e}')
-        time.sleep(30)
+
+        time.sleep(5)  # check every 5 seconds — never misses a minute
 
 # ─── HTML ─────────────────────────────────────────────────────────────────────
 
@@ -172,16 +187,15 @@ HTML = '''<!DOCTYPE html>
         .time-group label { font-size:11px; color:#555; display:block; margin-bottom:4px; text-transform:uppercase; letter-spacing:1px; }
         .clock-row { text-align:center; font-size:12px; color:#444; margin-top:6px; }
         .clock-row span { color:#00ff88; }
-        .clock-row .phone-time { color:#88aaff; }
         .next-info { font-size:11px; color:#333; text-align:center; margin-top:4px; }
         .sub-label { font-size:10px; color:#444; text-align:center; margin-bottom:6px; }
         .time-compare { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
         .time-box { background:#111; border-radius:6px; padding:8px; text-align:center; }
         .time-box .label { font-size:10px; color:#555; margin-bottom:4px; letter-spacing:1px; text-transform:uppercase; }
         .time-box .value { font-size:14px; font-weight:bold; }
-        .time-box .rpi  { color:#00ff88; }
-        .time-box .phone { color:#88aaff; }
-        .synced { color:#00ff88; font-size:11px; text-align:center; margin-top:6px; }
+        .rpi-val   { color:#00ff88; }
+        .phone-val { color:#88aaff; }
+        .hint { font-size:10px; color:#333; text-align:center; margin-top:6px; }
     </style>
 </head>
 <body>
@@ -190,20 +204,20 @@ HTML = '''<!DOCTYPE html>
 
 <!-- ══ TIME SYNC ══ -->
 <div class="section-title">🕐 Time Sync</div>
-
 <div class="card">
     <h2>Clock Sync — Phone → RPi</h2>
     <div class="time-compare">
         <div class="time-box">
             <div class="label">RPi Time</div>
-            <div class="value rpi" id="rpi-time">loading...</div>
+            <div class="value rpi-val" id="rpi-time">loading...</div>
         </div>
         <div class="time-box">
             <div class="label">Phone Time</div>
-            <div class="value phone" id="phone-time">--:--:--</div>
+            <div class="value phone-val" id="phone-time">--:--:--</div>
         </div>
     </div>
     <button class="btn-sync" onclick="syncTime()">📱 Sync Time from Phone</button>
+    <p class="hint">Auto-syncs on page load. Tap to manually re-sync anytime.</p>
     <div id="status-time" class="status"></div>
 </div>
 
@@ -262,6 +276,7 @@ HTML = '''<!DOCTYPE html>
 
 <div class="card">
     <h2>Schedule — Auto Open / Close</h2>
+    <p class="sub-label">Use 24hr format — e.g. 06:00 open, 17:00 close</p>
     <div class="time-row">
         <div class="time-group">
             <label>Open Time</label>
@@ -277,15 +292,24 @@ HTML = '''<!DOCTYPE html>
     <button class="{{ 'btn-on' if enabled else 'btn-off' }}" id="toggle-btn" onclick="toggleSchedule()">
         {{ '✅ Schedule ENABLED' if enabled else '⛔ Schedule DISABLED' }}
     </button>
-    <div class="clock-row">Current RPi time: <span id="clock">--:--:--</span></div>
+    <div class="clock-row">RPi time now: <span id="clock">--:--:--</span></div>
     <div class="next-info" id="next-info">Next trigger: checking...</div>
+    <p class="hint">Scheduler checks every 5 seconds — reliable to the minute.</p>
     <div id="status-schedule" class="status"></div>
 </div>
 
 <script>
-// ── Time sync ──
+// ── Helpers ──
 function padZ(n) { return String(n).padStart(2,'0'); }
 
+function fmt12(t) {
+    let [h, m] = t.split(':').map(Number);
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return h + ':' + padZ(m) + ' ' + ap;
+}
+
+// ── Phone clock ──
 function getPhoneDateTime() {
     const now = new Date();
     return {
@@ -297,10 +321,12 @@ function getPhoneDateTime() {
 
 function updatePhoneClock() {
     document.getElementById('phone-time').textContent = getPhoneDateTime().display;
+    updateNextInfo();
 }
 setInterval(updatePhoneClock, 1000);
 updatePhoneClock();
 
+// ── RPi clock ──
 function fetchRpiTime() {
     fetch('/time').then(r=>r.json()).then(d=>{
         document.getElementById('rpi-time').textContent = d.time || '--:--:--';
@@ -312,36 +338,24 @@ function fetchRpiTime() {
 setInterval(fetchRpiTime, 5000);
 fetchRpiTime();
 
+// ── Time sync ──
 function syncTime() {
     const dt = getPhoneDateTime();
-    showStatus('Syncing time: ' + dt.display + '...', true, 'status-time');
+    showStatus('Syncing: ' + dt.display + '...', true, 'status-time');
     fetch('/sync-time', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({datetime: dt.iso})
     }).then(r=>r.json()).then(d=>{
         showStatus(d.status, d.ok, 'status-time');
-        fetchRpiTime();
+        setTimeout(fetchRpiTime, 500);
     }).catch(()=>showStatus('Sync failed', false, 'status-time'));
 }
 
-// Auto sync on page load
+// Auto sync on every page load
 window.addEventListener('load', () => { syncTime(); });
 
-// ── Clock for scheduler ──
-function updateClock() {
-    fetchRpiTime();
-    updateNextInfo();
-}
-setInterval(updateClock, 30000);
-
-function fmt12(t) {
-    let [h, m] = t.split(':').map(Number);
-    const ap = h >= 12 ? 'PM' : 'AM';
-    h = h % 12 || 12;
-    return h + ':' + String(m).padStart(2,'0') + ' ' + ap;
-}
-
+// ── Next trigger info ──
 function updateNextInfo() {
     const now = new Date();
     const ot = document.getElementById('open-time').value;
@@ -356,7 +370,6 @@ function updateNextInfo() {
     else                    next = 'Next: OPEN tomorrow at ' + fmt12(ot);
     document.getElementById('next-info').textContent = next;
 }
-updateNextInfo();
 
 // ── Section 1 video only ──
 function videoOnly(action) {
@@ -387,6 +400,7 @@ function triggerAction(action) {
         .catch(()=>showStatus('Error — check connections', false, 'status-manual'));
 }
 
+// ── Schedule ──
 function saveSchedule() {
     const ot = document.getElementById('open-time').value;
     const ct = document.getElementById('close-time').value;
@@ -477,7 +491,7 @@ def get_time():
 def sync_time():
     try:
         data = request.get_json()
-        dt = data.get('datetime')  # format: "2026-05-10 15:30:00"
+        dt = data.get('datetime')
         result = subprocess.run(
             ['sudo', 'date', '-s', dt],
             capture_output=True, text=True
