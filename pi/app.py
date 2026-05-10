@@ -4,17 +4,19 @@ import subprocess
 import socket
 import time
 import threading
+import shutil
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024  # 500MB
 
-UPLOAD_FOLDER = '/home/raymond/flip-sign'
-MPV_SOCKET = '/tmp/mpvsocket'
+UPLOAD_FOLDER   = '/home/raymond/flip-sign'
+DEFAULTS_FOLDER = '/home/raymond/flip-sign/defaults'
+MPV_SOCKET      = '/tmp/mpvsocket'
 
 # ─── mpv control ──────────────────────────────────────────────────────────────
 
 def start_mpv(filename):
-    """Start mpv with IPC socket if not already running."""
+    """Start mpv with IPC socket."""
     subprocess.run(['pkill', 'mpv'], capture_output=True)
     time.sleep(0.5)
     subprocess.Popen([
@@ -26,7 +28,7 @@ def start_mpv(filename):
         f'--input-ipc-server={MPV_SOCKET}',
         os.path.join(UPLOAD_FOLDER, filename)
     ], env={**os.environ, 'DISPLAY': ':0'})
-    time.sleep(1.5)  # wait for mpv and socket to be ready
+    time.sleep(1.5)
 
 def send_mpv_command(command):
     """Send a JSON command to the mpv IPC socket."""
@@ -40,18 +42,16 @@ def send_mpv_command(command):
 def switch_video(filename):
     """Seamlessly switch video via mpv IPC — no flash, no gap."""
     filepath = os.path.join(UPLOAD_FOLDER, filename)
-    # Check if mpv socket exists and is responsive
     if os.path.exists(MPV_SOCKET):
         try:
             send_mpv_command(f'{{"command": ["loadfile", "{filepath}", "replace"]}}')
             return
         except Exception:
             pass
-    # Socket not available — start fresh
     start_mpv(filename)
 
 def ensure_mpv_running():
-    """Called on startup — launch mpv with OPEN.mp4 by default."""
+    """Launch mpv with OPEN.mp4 on startup."""
     if not os.path.exists(MPV_SOCKET):
         start_mpv('OPEN.mp4')
 
@@ -75,10 +75,14 @@ def index():
         .card h2 { font-size: 12px; color: #666; margin: 0 0 14px; text-transform: uppercase; letter-spacing: 2px; }
         button { width: 100%; padding: 14px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin: 6px 0; transition: opacity .2s; }
         button:active { opacity: .7; }
-        .btn-open { background: #00ff88; color: #000; }
-        .btn-close { background: #ff3c3c; color: #fff; }
-        .btn-upload { background: #2a2a2a; color: #fff; border: 1px solid #333; }
+        .btn-open      { background: #00ff88; color: #000; }
+        .btn-close     { background: #ff3c3c; color: #fff; }
+        .btn-upload    { background: #2a2a2a; color: #fff; border: 1px solid #333; }
         .btn-upload:hover { background: #333; }
+        .btn-reset     { background: #1a1a2a; color: #8888ff; border: 1px solid #4444aa; font-size: 14px; padding: 10px; }
+        .btn-reset:hover { background: #22224a; }
+        .btn-reset-all { background: #1a1a2a; color: #aaaaff; border: 1px solid #5555bb; font-size: 15px; }
+        .btn-reset-all:hover { background: #22224a; }
         input[type=file] { width: 100%; padding: 10px; background: #111; border: 1px solid #2a2a2a; border-radius: 8px; color: #fff; margin: 8px 0; font-size: 13px; }
         select { width: 100%; padding: 12px; background: #111; border: 1px solid #2a2a2a; border-radius: 8px; color: #fff; margin: 8px 0; font-size: 14px; }
         .status { text-align: center; padding: 12px; border-radius: 8px; margin-top: 12px; display: none; font-size: 14px; }
@@ -88,6 +92,9 @@ def index():
         .now-playing span { color: #00ff88; font-weight: bold; }
         .progress { width: 100%; height: 4px; background: #222; border-radius: 2px; margin: 8px 0; overflow: hidden; display: none; }
         .progress-bar { height: 100%; background: #00ff88; border-radius: 2px; width: 0%; transition: width .3s; }
+        .divider { border: none; border-top: 1px solid #2a2a2a; margin: 12px 0; }
+        .reset-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .warning-text { font-size: 11px; color: #444; text-align: center; margin-top: 8px; }
     </style>
 </head>
 <body>
@@ -101,8 +108,8 @@ def index():
 
     <div class="card">
         <h2>Manual Control</h2>
-        <button class="btn-open" onclick="control('open')">▶ OPEN</button>
-        <button class="btn-close" onclick="control('close')">▶ CLOSED</button>
+        <button class="btn-open" onclick="control(\'open\')">▶ OPEN</button>
+        <button class="btn-close" onclick="control(\'close\')">▶ CLOSED</button>
     </div>
 
     <div class="card">
@@ -119,63 +126,82 @@ def index():
         <div id="status" class="status"></div>
     </div>
 
+    <div class="card">
+        <h2>Reset to Default Video</h2>
+        <div class="reset-row">
+            <button class="btn-reset" onclick="resetVideo(\'OPEN.mp4\')">↩ Reset OPEN</button>
+            <button class="btn-reset" onclick="resetVideo(\'CLOSED.mp4\')">↩ Reset CLOSED</button>
+        </div>
+        <hr class="divider">
+        <button class="btn-reset-all" onclick="resetAll()">↩ Reset Both to Default</button>
+        <p class="warning-text">Restores original factory videos provided with the device.</p>
+        <div id="status-reset" class="status"></div>
+    </div>
+
     <script>
     function control(action) {
-        const label = action === 'open' ? 'OPEN.mp4' : 'CLOSED.mp4';
-        document.getElementById('now-playing').innerHTML = 'Switching to <span>' + label + '</span>...';
-        fetch('/control?action=' + action)
+        const label = action === \'open\' ? \'OPEN.mp4\' : \'CLOSED.mp4\';
+        document.getElementById(\'now-playing\').innerHTML = \'Switching to <span>\' + label + \'</span>...\';
+        fetch(\'/control?action=\' + action)
             .then(r => r.json())
-            .then(d => {
-                document.getElementById('now-playing').innerHTML = 'Playing: <span>' + label + '</span>';
+            .then(() => {
+                document.getElementById(\'now-playing\').innerHTML = \'Playing: <span>\' + label + \'</span>\';
             })
             .catch(() => {
-                document.getElementById('now-playing').textContent = 'Error — check RPi';
+                document.getElementById(\'now-playing\').textContent = \'Error — check RPi\';
             });
     }
 
     function upload() {
-        const file = document.getElementById('file').files[0];
-        const slot = document.getElementById('slot').value;
-        if (!file) { showStatus('Please select a video file first', false); return; }
-
+        const file = document.getElementById(\'file\').files[0];
+        const slot = document.getElementById(\'slot\').value;
+        if (!file) { showStatus(\'Please select a video file first\', false, \'status\'); return; }
         const fd = new FormData();
-        fd.append('file', file);
-        fd.append('slot', slot);
-
-        const wrap = document.getElementById('progress-wrap');
-        const bar  = document.getElementById('progress-bar');
-        wrap.style.display = 'block';
-        bar.style.width = '0%';
-        showStatus('Uploading ' + file.name + '...', true);
-
+        fd.append(\'file\', file);
+        fd.append(\'slot\', slot);
+        const wrap = document.getElementById(\'progress-wrap\');
+        const bar  = document.getElementById(\'progress-bar\');
+        wrap.style.display = \'block\';
+        bar.style.width = \'0%\';
+        showStatus(\'Uploading \' + file.name + \'...\', true, \'status\');
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/upload');
-
+        xhr.open(\'POST\', \'/upload\');
         xhr.upload.onprogress = e => {
-            if (e.lengthComputable) {
-                bar.style.width = Math.round(e.loaded / e.total * 100) + '%';
-            }
+            if (e.lengthComputable) bar.style.width = Math.round(e.loaded / e.total * 100) + \'%\';
         };
-
         xhr.onload = () => {
-            wrap.style.display = 'none';
+            wrap.style.display = \'none\';
             const d = JSON.parse(xhr.responseText);
-            showStatus(d.status, d.ok);
+            showStatus(d.status, d.ok, \'status\');
         };
-
         xhr.onerror = () => {
-            wrap.style.display = 'none';
-            showStatus('Upload failed — check connection', false);
+            wrap.style.display = \'none\';
+            showStatus(\'Upload failed — check connection\', false, \'status\');
         };
-
         xhr.send(fd);
     }
 
-    function showStatus(msg, ok) {
-        const el = document.getElementById('status');
+    function resetVideo(slot) {
+        if (!confirm(\'Reset \' + slot + \' to the original default video?\')) return;
+        showStatus(\'Restoring \' + slot + \'...\', true, \'status-reset\');
+        fetch(\'/reset?slot=\' + slot)
+            .then(r => r.json())
+            .then(d => showStatus(d.status, d.ok, \'status-reset\'));
+    }
+
+    function resetAll() {
+        if (!confirm(\'Reset BOTH videos to factory defaults?\')) return;
+        showStatus(\'Restoring both videos...\', true, \'status-reset\');
+        fetch(\'/reset?slot=all\')
+            .then(r => r.json())
+            .then(d => showStatus(d.status, d.ok, \'status-reset\'));
+    }
+
+    function showStatus(msg, ok, elId) {
+        const el = document.getElementById(elId);
         el.textContent = msg;
-        el.className = 'status ' + (ok ? 'ok' : 'err');
-        el.style.display = 'block';
+        el.className = \'status \' + (ok ? \'ok\' : \'err\');
+        el.style.display = \'block\';
     }
     </script>
 </body>
@@ -204,14 +230,34 @@ def upload():
             return jsonify({'ok': False, 'status': 'Invalid slot'})
         dest = os.path.join(UPLOAD_FOLDER, slot)
         file.save(dest)
-        # If the uploaded file is currently playing, reload it seamlessly
         switch_video(slot)
         return jsonify({'ok': True, 'status': f'{slot} uploaded and playing!'})
     except Exception as e:
         return jsonify({'ok': False, 'status': str(e)})
 
 
+@app.route('/reset')
+def reset():
+    slot = request.args.get('slot', '')
+    slots = ['OPEN.mp4', 'CLOSED.mp4'] if slot == 'all' else [slot]
+
+    if not slots or (len(slots) == 1 and slots[0] not in ['OPEN.mp4', 'CLOSED.mp4']):
+        return jsonify({'ok': False, 'status': 'Invalid slot'})
+
+    restored = []
+    for s in slots:
+        src  = os.path.join(DEFAULTS_FOLDER, s)
+        dest = os.path.join(UPLOAD_FOLDER, s)
+        if not os.path.exists(src):
+            return jsonify({'ok': False, 'status': f'Default not found: {s}. Run: cp ~/flip-sign/OPEN.mp4 ~/flip-sign/defaults/'})
+        shutil.copy2(src, dest)
+        restored.append(s)
+
+    switch_video(restored[0])
+    label = 'Both videos' if len(restored) == 2 else restored[0]
+    return jsonify({'ok': True, 'status': f'{label} restored to default!'})
+
+
 if __name__ == '__main__':
-    # Start mpv in background on launch
     threading.Thread(target=ensure_mpv_running, daemon=True).start()
     app.run(host='0.0.0.0', port=5000, debug=False)
