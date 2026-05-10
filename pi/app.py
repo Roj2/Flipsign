@@ -532,12 +532,17 @@ def action():
 
 @app.route('/schedule', methods=['POST'])
 def set_schedule():
+    global _last_open_date, _last_close_date
     try:
         data = request.get_json()
         sched = load_schedule()
         sched['open_time']  = data.get('open_time',  sched['open_time'])
         sched['close_time'] = data.get('close_time', sched['close_time'])
         save_schedule(sched)
+        # Reset fired trackers — allows new times to trigger fresh (important for demos)
+        _last_open_date  = None
+        _last_close_date = None
+        print(f"[Schedule] Saved & reset: OPEN {sched['open_time']} / CLOSE {sched['close_time']}")
         return jsonify({'ok': True, 'status': f"Saved: OPEN {sched['open_time']} / CLOSE {sched['close_time']}"})
     except Exception as e:
         return jsonify({'ok': False, 'status': str(e)})
