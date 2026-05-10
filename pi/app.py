@@ -18,7 +18,7 @@ MPV_SOCKET      = '/tmp/mpvsocket'
 SCHEDULE_FILE   = '/home/raymond/flip-sign/schedule.json'
 UART_PORT       = '/dev/serial0'
 UART_BAUD       = 115200
-MOTOR_DELAY     = 2  # seconds: motor fires first, video switches after this delay
+MOTOR_DELAY     = 2  # seconds: motor fires first, video switches after
 
 # ─── UART ─────────────────────────────────────────────────────────────────────
 
@@ -135,7 +135,7 @@ HTML = '''<!DOCTYPE html>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: Arial; background: #0a0a0a; color: #fff; padding: 16px; max-width: 480px; margin: auto; }
         h1 { color: #00ff88; font-size: 20px; text-align: center; margin-bottom: 2px; }
-        .ip { text-align: center; color: #444; font-size: 11px; margin-bottom: 16px; }
+        .ip { text-align: center; color: #444; font-size: 11px; margin-bottom: 4px; }
         .badge { display: inline-block; background: #1a2a1a; color: #00ff88; border: 1px solid #00ff8844; border-radius: 4px; font-size: 10px; padding: 2px 6px; margin-left: 4px; }
         .section-title { font-size: 11px; color: #00ff88; letter-spacing: 3px; text-transform: uppercase; margin: 20px 0 10px; padding-bottom: 6px; border-bottom: 1px solid #1a1a1a; }
         .card { background: #1a1a1a; border-radius: 10px; padding: 16px; margin: 10px 0; }
@@ -150,6 +150,7 @@ HTML = '''<!DOCTYPE html>
         .btn-reset     { background: #1a1a2a; color: #8888ff; border: 1px solid #4444aa; font-size: 13px; padding: 9px; }
         .btn-reset-all { background: #1a1a2a; color: #aaaaff; border: 1px solid #5555bb; font-size: 14px; }
         .btn-save      { background: #1a2a1a; color: #00ff88; border: 1px solid #00ff8844; font-size: 14px; }
+        .btn-sync      { background: #1a1a2a; color: #88aaff; border: 1px solid #4466aa; font-size: 14px; }
         .btn-on        { background: #1a2a1a; color: #00ff88; border: 1px solid #00ff8844; font-size: 13px; padding: 10px; }
         .btn-off       { background: #2a1a1a; color: #ff6666; border: 1px solid #ff444444; font-size: 13px; padding: 10px; }
         input[type=file]{ width:100%; padding:9px; background:#111; border:1px solid #2a2a2a; border-radius:8px; color:#fff; margin:6px 0; font-size:12px; }
@@ -169,16 +170,42 @@ HTML = '''<!DOCTYPE html>
         .warning-text { font-size:10px; color:#333; text-align:center; margin-top:6px; }
         .time-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:8px 0; }
         .time-group label { font-size:11px; color:#555; display:block; margin-bottom:4px; text-transform:uppercase; letter-spacing:1px; }
-        .clock-row { text-align:center; font-size:12px; color:#444; margin-top:8px; }
+        .clock-row { text-align:center; font-size:12px; color:#444; margin-top:6px; }
         .clock-row span { color:#00ff88; }
+        .clock-row .phone-time { color:#88aaff; }
         .next-info { font-size:11px; color:#333; text-align:center; margin-top:4px; }
-        .delay-note { font-size:10px; color:#333; text-align:center; margin-top:6px; }
         .sub-label { font-size:10px; color:#444; text-align:center; margin-bottom:6px; }
+        .time-compare { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+        .time-box { background:#111; border-radius:6px; padding:8px; text-align:center; }
+        .time-box .label { font-size:10px; color:#555; margin-bottom:4px; letter-spacing:1px; text-transform:uppercase; }
+        .time-box .value { font-size:14px; font-weight:bold; }
+        .time-box .rpi  { color:#00ff88; }
+        .time-box .phone { color:#88aaff; }
+        .synced { color:#00ff88; font-size:11px; text-align:center; margin-top:6px; }
     </style>
 </head>
 <body>
 <h1>FlipSign Control <span class="badge">mpv</span></h1>
 <p class="ip">192.168.4.1:5000 &nbsp;|&nbsp; FlipSign-001</p>
+
+<!-- ══ TIME SYNC ══ -->
+<div class="section-title">🕐 Time Sync</div>
+
+<div class="card">
+    <h2>Clock Sync — Phone → RPi</h2>
+    <div class="time-compare">
+        <div class="time-box">
+            <div class="label">RPi Time</div>
+            <div class="value rpi" id="rpi-time">loading...</div>
+        </div>
+        <div class="time-box">
+            <div class="label">Phone Time</div>
+            <div class="value phone" id="phone-time">--:--:--</div>
+        </div>
+    </div>
+    <button class="btn-sync" onclick="syncTime()">📱 Sync Time from Phone</button>
+    <div id="status-time" class="status"></div>
+</div>
 
 <!-- ══ SECTION 1: VIDEO ══ -->
 <div class="section-title">▶ Section 1 — Video</div>
@@ -250,20 +277,63 @@ HTML = '''<!DOCTYPE html>
     <button class="{{ 'btn-on' if enabled else 'btn-off' }}" id="toggle-btn" onclick="toggleSchedule()">
         {{ '✅ Schedule ENABLED' if enabled else '⛔ Schedule DISABLED' }}
     </button>
-    <div class="clock-row">Current time: <span id="clock">--:--:--</span></div>
+    <div class="clock-row">Current RPi time: <span id="clock">--:--:--</span></div>
     <div class="next-info" id="next-info">Next trigger: checking...</div>
     <div id="status-schedule" class="status"></div>
 </div>
 
 <script>
-// Clock
-function updateClock() {
+// ── Time sync ──
+function padZ(n) { return String(n).padStart(2,'0'); }
+
+function getPhoneDateTime() {
     const now = new Date();
-    document.getElementById('clock').textContent = now.toLocaleTimeString();
+    return {
+        display: padZ(now.getHours())+':'+padZ(now.getMinutes())+':'+padZ(now.getSeconds()),
+        iso: now.getFullYear()+'-'+padZ(now.getMonth()+1)+'-'+padZ(now.getDate())+
+             ' '+padZ(now.getHours())+':'+padZ(now.getMinutes())+':'+padZ(now.getSeconds())
+    };
+}
+
+function updatePhoneClock() {
+    document.getElementById('phone-time').textContent = getPhoneDateTime().display;
+}
+setInterval(updatePhoneClock, 1000);
+updatePhoneClock();
+
+function fetchRpiTime() {
+    fetch('/time').then(r=>r.json()).then(d=>{
+        document.getElementById('rpi-time').textContent = d.time || '--:--:--';
+        document.getElementById('clock').textContent = d.time || '--:--:--';
+    }).catch(()=>{
+        document.getElementById('rpi-time').textContent = 'error';
+    });
+}
+setInterval(fetchRpiTime, 5000);
+fetchRpiTime();
+
+function syncTime() {
+    const dt = getPhoneDateTime();
+    showStatus('Syncing time: ' + dt.display + '...', true, 'status-time');
+    fetch('/sync-time', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({datetime: dt.iso})
+    }).then(r=>r.json()).then(d=>{
+        showStatus(d.status, d.ok, 'status-time');
+        fetchRpiTime();
+    }).catch(()=>showStatus('Sync failed', false, 'status-time'));
+}
+
+// Auto sync on page load
+window.addEventListener('load', () => { syncTime(); });
+
+// ── Clock for scheduler ──
+function updateClock() {
+    fetchRpiTime();
     updateNextInfo();
 }
-setInterval(updateClock, 1000);
-updateClock();
+setInterval(updateClock, 30000);
 
 function fmt12(t) {
     let [h, m] = t.split(':').map(Number);
@@ -286,34 +356,35 @@ function updateNextInfo() {
     else                    next = 'Next: OPEN tomorrow at ' + fmt12(ot);
     document.getElementById('next-info').textContent = next;
 }
+updateNextInfo();
 
-// Section 1 — video only (no motor)
+// ── Section 1 video only ──
 function videoOnly(action) {
     const label = action === 'open' ? 'OPEN.mp4' : 'CLOSED.mp4';
     showStatus('Switching to ' + label + '...', true, 'status-video');
     fetch('/video?action=' + action)
-        .then(r => r.json())
-        .then(d => {
+        .then(r=>r.json())
+        .then(d=>{
             showStatus(d.status, d.ok, 'status-video');
             document.getElementById('now-playing').innerHTML = 'Playing: <span>' + label + '</span>';
         })
-        .catch(() => showStatus('Error', false, 'status-video'));
+        .catch(()=>showStatus('Error', false, 'status-video'));
 }
 
-// Section 2 — motor + video
+// ── Section 2 motor + video ──
 function triggerAction(action) {
     const label = action === 'open' ? 'OPEN' : 'CLOSE';
     showStatus('Motor firing → ' + label + '...', true, 'status-manual');
     document.getElementById('now-playing').innerHTML = 'Switching to <span>' + label + '.mp4</span>...';
     fetch('/action?cmd=' + action)
-        .then(r => r.json())
-        .then(d => {
+        .then(r=>r.json())
+        .then(d=>{
             showStatus(d.status, d.ok, 'status-manual');
-            setTimeout(() => {
+            setTimeout(()=>{
                 document.getElementById('now-playing').innerHTML = 'Playing: <span>' + label + '.mp4</span>';
             }, 2200);
         })
-        .catch(() => showStatus('Error — check connections', false, 'status-manual'));
+        .catch(()=>showStatus('Error — check connections', false, 'status-manual'));
 }
 
 function saveSchedule() {
@@ -325,13 +396,13 @@ function saveSchedule() {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({open_time: ot, close_time: ct})
-    }).then(r => r.json()).then(d => { showStatus(d.status, d.ok, 'status-schedule'); updateNextInfo(); });
+    }).then(r=>r.json()).then(d=>{ showStatus(d.status, d.ok, 'status-schedule'); updateNextInfo(); });
 }
 
 function toggleSchedule() {
-    fetch('/schedule/toggle', {method: 'POST'})
-        .then(r => r.json())
-        .then(d => {
+    fetch('/schedule/toggle', {method:'POST'})
+        .then(r=>r.json())
+        .then(d=>{
             const btn = document.getElementById('toggle-btn');
             btn.textContent = d.enabled ? '✅ Schedule ENABLED' : '⛔ Schedule DISABLED';
             btn.className   = d.enabled ? 'btn-on' : 'btn-off';
@@ -339,6 +410,7 @@ function toggleSchedule() {
         });
 }
 
+// ── Upload ──
 function upload() {
     const file = document.getElementById('file').files[0];
     const slot = document.getElementById('slot').value;
@@ -380,6 +452,8 @@ function showStatus(msg, ok, elId) {
 </html>'''
 
 
+# ─── Routes ───────────────────────────────────────────────────────────────────
+
 @app.route('/')
 def index():
     sched = load_schedule()
@@ -389,7 +463,35 @@ def index():
         enabled=sched['enabled'])
 
 
-# Section 1 — video only, no motor
+@app.route('/time')
+def get_time():
+    now = datetime.now()
+    return jsonify({
+        'time': now.strftime('%H:%M:%S'),
+        'date': now.strftime('%Y-%m-%d'),
+        'full': now.strftime('%Y-%m-%d %H:%M:%S')
+    })
+
+
+@app.route('/sync-time', methods=['POST'])
+def sync_time():
+    try:
+        data = request.get_json()
+        dt = data.get('datetime')  # format: "2026-05-10 15:30:00"
+        result = subprocess.run(
+            ['sudo', 'date', '-s', dt],
+            capture_output=True, text=True
+        )
+        if result.returncode == 0:
+            print(f'[TIME] Synced to: {dt}')
+            return jsonify({'ok': True, 'status': f'Time synced: {dt}'})
+        else:
+            print(f'[TIME] Sync failed: {result.stderr}')
+            return jsonify({'ok': False, 'status': f'Sync failed: {result.stderr}'})
+    except Exception as e:
+        return jsonify({'ok': False, 'status': str(e)})
+
+
 @app.route('/video')
 def video_only():
     action = request.args.get('action', '')
@@ -402,7 +504,6 @@ def video_only():
     return jsonify({'ok': False, 'status': 'Unknown action'})
 
 
-# Section 2 — motor + video
 @app.route('/action')
 def action():
     cmd = request.args.get('cmd', '')

@@ -1,0 +1,3 @@
+# sudo visudo -f /etc/sudoers.d/flipsign-date
+# Lets the web app set the clock from the phone (/sync-time) without a password.
+raymond ALL=(ALL) NOPASSWD: /bin/date
