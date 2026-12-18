@@ -19,6 +19,8 @@ You don't need internet. The sign makes its own Wi-Fi network for your phone.
 3. The phone says "Connected, no internet". That's normal.
 4. Open the browser and go to **192.168.4.1:5000**.
 
+![The FlipSign Control page: clock sync and video controls on the left, sign control and schedule on the right](images/web-app.webp)
+
 Opening the page also sets the sign's clock from your phone (there is a **Sync Time from Phone** button too), so keep your phone's time correct.
 
 ## Flip it now

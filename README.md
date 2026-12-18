@@ -22,6 +22,8 @@ read it, fork it or borrow from it, at your own risk.
 
 ## What it does
 
+![The control page the Pi serves, as a phone on the FlipSign-001 hotspot sees it](docs/images/web-app.webp)
+
 - 🪧 **OPEN / CLOSED in one tap.** The motor turns the monitor first, then the screen switches
   video 2 s later, so the two land together.
 - ⏰ **Schedule.** Set open and close times (default 6:00 AM and 5:00 PM). The Pi checks every 5 s,

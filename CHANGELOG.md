@@ -13,7 +13,7 @@ Versions up to 1.0.0 were rebuilt from the dated copies of `app.py` kept during 
 
 - README, hardware, setup, architecture and user guides, the crontab entries and this changelog.
 - A wiring diagram and a drawing of how the motor turns the monitor, drawn from the built sign.
-- Photos of the finished sign, the enclosure and the wiring.
+- Photos of the finished sign, the enclosure and the wiring, and screenshots of the control page.
 - How the sign is powered: one mini UPS on the mains, with the ESP32 running off the L298N's 5 V.
 
 ### Removed
