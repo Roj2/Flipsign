@@ -12,6 +12,13 @@ Versions up to 1.0.0 were rebuilt from the dated copies of `app.py` kept during 
 ### Added
 
 - README, hardware, setup, architecture and user guides, the crontab entries and this changelog.
+- A wiring diagram and a drawing of how the motor turns the monitor, drawn from the built sign.
+- Photos of the finished sign, the enclosure and the wiring.
+
+### Removed
+
+- The old interactive circuit page. Its wiring was out of date and some of it was wrong: it put
+  12 V on the Pi's and the ESP32's 5 V pins, and used the wrong UART pins.
 
 ## [1.0.0] - 2026-05-10
 

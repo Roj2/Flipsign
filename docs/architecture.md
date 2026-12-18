@@ -4,7 +4,7 @@
 Phone (browser on the FlipSign-001 hotspot)
    │  HTTP :5000
    ▼
-Raspberry Pi 5B — pi/app.py (Flask, one process)
+Raspberry Pi 5 — pi/app.py (Flask, one process)
    ├── main thread       Flask routes and the web UI (HTML is inline in app.py)
    ├── mpv thread        starts mpv with OPEN.mp4 at boot if it isn't running
    ├── scheduler thread  checks the schedule every 5 s

@@ -1,26 +1,29 @@
 # FlipSign
 
+![FlipSign showing OPEN, then CLOSED after a flip](docs/images/sign-open-closed.webp)
+
 **A shop sign that flips itself.** A Raspberry Pi 5 plays a full-screen OPEN or CLOSED video on a
-15.6" monitor, and an ESP32 turns a motor that physically flips the sign. It follows an open/close
-schedule on its own, and the owner can flip it, change the schedule or upload new branded videos
-from a phone, over the sign's own Wi-Fi hotspot. No internet needed.
+15.6" monitor, and an ESP32 drives a motor that turns the monitor itself on its stand. It follows
+an open/close schedule on its own, and the owner can flip it, change the schedule or upload new
+branded videos from a phone, over the sign's own Wi-Fi hotspot. No internet needed, and a mini UPS
+keeps it running through power cuts.
 
 Built for small shops: sari-sari stores, mini-marts, barbershops, small clinics, anything with
 regular hours.
 
 ## Personal project & disclaimer
 
-This is a **prototype**, built around one setup (a Raspberry Pi 5B 2GB, an ESP32 DevKit, one
-JGB37-520 motor). It is not a finished product and has no support guarantees. You're welcome to
+This is a **working prototype**, built around one setup (a Raspberry Pi 5 2GB, an ESP32 DevKit,
+one JGB37-520 motor). It is not a finished product and has no support guarantees. You're welcome to
 read it, fork it or borrow from it, at your own risk.
 
 > Provided **as-is, without warranty of any kind** (see [LICENSE](./LICENSE)). It drives a 12 V
-> motor. Wire it with the power off, and keep fingers clear of the belt and pivot when testing.
+> motor. Wire it with the power off, and keep fingers clear of the belt and the turning monitor.
 
 ## What it does
 
-- 🪧 **OPEN / CLOSED in one tap.** The motor flips the sign first, then the screen switches video
-  2 s later, so the two land together.
+- 🪧 **OPEN / CLOSED in one tap.** The motor turns the monitor first, then the screen switches
+  video 2 s later, so the two land together.
 - ⏰ **Schedule.** Set open and close times (default 6:00 AM and 5:00 PM). The Pi checks every 5 s,
   fires each one once a day, and can be switched off.
 - 🎬 **Seamless video.** mpv loops the video full screen and switches over its IPC socket, so there
@@ -37,14 +40,17 @@ read it, fork it or borrow from it, at your own risk.
 ## How it works
 
 ```
-Phone ──Wi-Fi (FlipSign-001)──▶ Raspberry Pi 5B
+Phone ──Wi-Fi (FlipSign-001)──▶ Raspberry Pi 5
                                 ├─ Flask app :5000 (pi/app.py)
                                 │    ├─ mpv ──HDMI──▶ 15.6" monitor (OPEN.mp4 / CLOSED.mp4)
                                 │    ├─ scheduler thread (every 5 s)
                                 │    └─ UART /dev/serial0 115200 ──▶ ESP32
                                 └─ hostapd + dnsmasq (hotspot, 192.168.4.1)
-ESP32 ── GPIO25/26/27 ──▶ L298N ──▶ 12 V gear motor ──GT2 belt──▶ sign pivot
+ESP32 ── GPIO25/26/27 ──▶ L298N ──▶ 12 V gear motor ──GT2 belt──▶ monitor shaft
+Mini DC UPS ──▶ 12 V to the L298N, 5 V to the Pi and the ESP32
 ```
+
+![Wiring](docs/images/wiring.svg)
 
 - **Pi** — Python, Flask and pyserial in one file, `pi/app.py`, started from cron at boot.
 - **ESP32** — an Arduino sketch, `esp32/flipsign_motor/`, that runs the motor for 2.9 s on `OPEN` or
@@ -52,15 +58,17 @@ ESP32 ── GPIO25/26/27 ──▶ L298N ──▶ 12 V gear motor ──GT2 be
 
 ## Status
 
+All working on the built sign, May 2026.
+
 | Part | State |
 |---|---|
 | Pi software, hotspot, video playback | ✅ working |
 | Web app: video control, upload, reset, schedule, clock sync | ✅ working |
 | UART Pi ↔ ESP32 (PING/PONG) | ✅ working |
-| Motor through the L298N, from the web app | ✅ working on the bench |
-| Limit switches (stop the motor at the end positions) | ⏳ not wired yet; the motor runs on a 2.9 s timer |
-| Belt, pivot, frame and enclosure | ⏳ not built yet |
-| Power-cycle and 24-hour soak test | ⏳ not run yet |
+| Motor turning the monitor through the belt, from the web app and the schedule | ✅ working |
+| Pole, arm, belt and IP65 enclosure | ✅ built |
+| Mini UPS as emergency power | ✅ working |
+| Limit switches | Not used: the motor runs on a tuned 2.9 s timer |
 
 ## Repository layout
 
@@ -70,17 +78,16 @@ ESP32 ── GPIO25/26/27 ──▶ L298N ──▶ 12 V gear motor ──GT2 be
 | `esp32/flipsign_motor/` | ESP32 motor sketch |
 | `deploy/` | Crontab and sudoers entries used on the Pi |
 | `scripts/uart-ping.py` | Checks the Pi ↔ ESP32 wiring |
-| `docs/` | Guides below, plus the interactive circuit diagram `circuit.html` |
+| `docs/` | Guides below; diagrams and photos in `docs/images/` |
 
 ## Docs
 
 | Doc | What's in it |
 |---|---|
-| [Hardware](docs/hardware.md) | Parts list, ESP32 / L298N / Pi pinout, wiring notes |
+| [Hardware](docs/hardware.md) | Parts as built, wiring diagram and photos, power, motor timing |
 | [Setup](docs/setup.md) | Pi OS, UART, hotspot, the app, auto-start, ESP32 in Arduino IDE |
 | [Architecture](docs/architecture.md) | Files on the Pi, HTTP API, the open/close sequence, scheduler |
 | [User guide](docs/user-guide.md) | For the shop owner: connecting, flipping, uploading, troubleshooting |
-| [Circuit diagram](docs/circuit.html) | Interactive wiring diagram, open it in a browser |
 
 ## Known limitations
 

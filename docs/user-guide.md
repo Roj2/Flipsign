@@ -23,7 +23,9 @@ Opening the page also sets the sign's clock from your phone (there is a **Sync T
 
 ## Flip it now
 
-Under **Manual Control**, tap **OPEN NOW** or **CLOSE NOW**. The sign flips, and the screen changes
+![The control page on a phone, after tapping OPEN NOW](images/bench-demo.webp)
+
+Under **Manual Control**, tap **OPEN NOW** or **CLOSE NOW**. The screen turns, and the video changes
 about 2 seconds later. The schedule still runs at its next time.
 
 **Video Only — Demo Control** (Play OPEN, Play CLOSED) changes the screen without moving the sign. Use it to show the videos.
@@ -52,7 +54,7 @@ To undo, use **Reset to Default Video** for one video or both.
 | It flipped at the wrong time | Open the page once so the clock syncs, then check the schedule |
 | The screen is black | Check the HDMI cable and the monitor's power, then unplug the sign and plug it back in |
 | An upload failed | Use an MP4 under 100 MB, or a shorter clip |
-| The sign doesn't move | Check the 12 V power supply, and that nothing blocks the sign |
+| The screen doesn't turn | Check the UPS is on and its 12 V lead is plugged in, and that nothing blocks the screen |
 
 ## Looking after it
 

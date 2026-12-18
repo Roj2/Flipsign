@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 700" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <rect width="980" height="700" fill="#ffffff"/>
+  <text x="24" y="34" fill="#111827" font-size="17" font-weight="700">FlipSign wiring (power OFF while wiring)</text>
+  <text x="24" y="54" fill="#4b5563" font-size="12">Wire colours are the ones on the prototype. The mini UPS powers everything, so the grounds are joined.</text>
+
+  <!-- Raspberry Pi 5 -->
+  <rect x="30" y="80" width="250" height="230" rx="12" fill="#1f6f43"/>
+  <text x="46" y="106" fill="#ffffff" font-size="15" font-weight="700">Raspberry Pi 5 (2 GB)</text>
+  <text x="46" y="124" fill="#d7f5e3" font-size="11">40-pin header, UART0</text>
+  <g font-size="12" fill="#ffffff" text-anchor="end">
+    <text x="268" y="154">pin 6 · GND</text>
+    <text x="268" y="184">pin 8 · GPIO14 TXD</text>
+    <text x="268" y="214">pin 10 · GPIO15 RXD</text>
+  </g>
+  <g fill="#e5e7eb"><circle cx="280" cy="150" r="6"/><circle cx="280" cy="180" r="6"/><circle cx="280" cy="210" r="6"/></g>
+  <text x="46" y="262" fill="#d7f5e3" font-size="11">micro-HDMI 0</text>
+  <text x="176" y="262" fill="#d7f5e3" font-size="11">USB-C power</text>
+  <g fill="#e5e7eb"><circle cx="80" cy="310" r="6"/><circle cx="210" cy="310" r="6"/></g>
+
+  <!-- UART -->
+  <path d="M280 150 H380" stroke="#9ca3af" stroke-width="4" fill="none"/>
+  <path d="M280 180 H380" stroke="#f97316" stroke-width="4" fill="none"/>
+  <path d="M280 210 H380" stroke="#7c3aed" stroke-width="4" fill="none"/>
+  <text x="330" y="140" fill="#374151" font-size="11" text-anchor="middle">grey</text>
+  <text x="330" y="232" fill="#374151" font-size="11" text-anchor="middle">UART 115200</text>
+  <text x="330" y="246" fill="#374151" font-size="11" text-anchor="middle">TX → RX, RX ← TX</text>
+
+  <!-- ESP32 -->
+  <rect x="380" y="80" width="210" height="320" rx="12" fill="#111827"/>
+  <text x="485" y="106" fill="#ffffff" font-size="15" font-weight="700" text-anchor="middle">ESP32 DevKit</text>
+  <text x="485" y="124" fill="#9ca3af" font-size="11" text-anchor="middle">38-pin, USB-C</text>
+  <g font-size="12" fill="#ffffff">
+    <text x="394" y="154">GND</text>
+    <text x="394" y="184">GPIO16 · RX2</text>
+    <text x="394" y="214">GPIO17 · TX2</text>
+  </g>
+  <g font-size="12" fill="#ffffff" text-anchor="end">
+    <text x="578" y="164">GPIO25</text>
+    <text x="578" y="194">GPIO26</text>
+    <text x="578" y="224">GPIO27</text>
+    <text x="578" y="284">GND</text>
+  </g>
+  <g fill="#e5e7eb"><circle cx="380" cy="150" r="6"/><circle cx="380" cy="180" r="6"/><circle cx="380" cy="210" r="6"/>
+    <circle cx="590" cy="160" r="6"/><circle cx="590" cy="190" r="6"/><circle cx="590" cy="220" r="6"/><circle cx="590" cy="280" r="6"/><circle cx="485" cy="400" r="6"/></g>
+  <text x="485" y="390" fill="#9ca3af" font-size="11" text-anchor="middle">USB-C</text>
+
+  <!-- ESP32 to L298N signals -->
+  <g stroke="#2563eb" stroke-width="3.5" fill="none">
+    <path d="M590 160 H690"/><path d="M590 190 H690"/><path d="M590 220 H690"/>
+  </g>
+
+  <!-- L298N -->
+  <rect x="690" y="80" width="230" height="270" rx="12" fill="#b91c1c"/>
+  <text x="805" y="106" fill="#ffffff" font-size="15" font-weight="700" text-anchor="middle">L298N driver</text>
+  <text x="805" y="124" fill="#fecaca" font-size="11" text-anchor="middle">remove the ENA jumper cap</text>
+  <g font-size="12" fill="#ffffff">
+    <text x="704" y="164">IN1</text><text x="704" y="194">IN2</text><text x="704" y="224">ENA (PWM)</text>
+  </g>
+  <g font-size="12" fill="#ffffff" text-anchor="end"><text x="906" y="164">OUT1</text><text x="906" y="204">OUT2</text></g>
+  <g font-size="11" fill="#ffffff" text-anchor="middle"><text x="740" y="334">+12V</text><text x="800" y="334">GND</text><text x="860" y="334">+5V</text></g>
+  <g fill="#e5e7eb"><circle cx="690" cy="160" r="6"/><circle cx="690" cy="190" r="6"/><circle cx="690" cy="220" r="6"/>
+    <circle cx="920" cy="160" r="6"/><circle cx="920" cy="200" r="6"/>
+    <circle cx="740" cy="350" r="6"/><circle cx="800" cy="350" r="6"/><circle cx="860" cy="350" r="6" stroke="#6b7280" stroke-width="2"/></g>
+  <text x="860" y="372" fill="#6b7280" font-size="11" text-anchor="middle">not used</text>
+
+  <!-- ESP32 GND to L298N GND (hops over +12V) -->
+  <path d="M590 280 H640 V390 H732 a8 8 0 0 1 16 0 H800" stroke="#111827" stroke-width="4" fill="none"/>
+  <circle cx="800" cy="390" r="5" fill="#111827"/>
+
+  <!-- UPS -->
+  <rect x="610" y="450" width="210" height="120" rx="10" fill="#1f2937"/>
+  <text x="715" y="490" fill="#ffffff" font-size="14" font-weight="700" text-anchor="middle">BAVIN PC1083</text>
+  <text x="715" y="508" fill="#d1d5db" font-size="11" text-anchor="middle">mini DC UPS: DC 12 V, DC 5 V, USB 5 V</text>
+  <text x="715" y="524" fill="#d1d5db" font-size="11" text-anchor="middle">keeps running on battery</text>
+  <path d="M740 350 V450" stroke="#dc2626" stroke-width="4" fill="none"/>
+  <path d="M800 350 V450" stroke="#111827" stroke-width="4" fill="none"/>
+  <text x="748" y="440" fill="#dc2626" font-size="11">+</text>
+  <text x="808" y="440" fill="#111827" font-size="11">−</text>
+  <path d="M715 610 V570" stroke="#6b7280" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+  <text x="715" y="626" fill="#4b5563" font-size="11" text-anchor="middle">AC 85–265 V in</text>
+
+  <!-- Motor -->
+  <rect x="845" y="450" width="110" height="120" rx="10" fill="#e5e7eb" stroke="#6b7280" stroke-width="2"/>
+  <circle cx="900" cy="510" r="30" fill="#9ca3af" stroke="#4b5563" stroke-width="2"/>
+  <text x="900" y="588" fill="#111827" font-size="12" font-weight="700" text-anchor="middle">JGB37-520</text>
+  <text x="900" y="602" fill="#4b5563" font-size="11" text-anchor="middle">12 V, 60 RPM</text>
+  <path d="M920 160 H950 V425 H920 V450" stroke="#dc2626" stroke-width="4" fill="none"/>
+  <path d="M920 200 H938 V412 H880 V450" stroke="#9ca3af" stroke-width="4" fill="none"/>
+  <text x="926" y="444" fill="#dc2626" font-size="11">M+ red</text>
+  <text x="884" y="404" fill="#4b5563" font-size="11">M− white</text>
+  <text x="900" y="620" fill="#6b7280" font-size="10" text-anchor="middle">encoder wires unused</text>
+
+  <!-- Monitor -->
+  <rect x="30" y="450" width="280" height="160" rx="10" fill="#111827"/>
+  <rect x="44" y="464" width="252" height="118" fill="#1e1b4b"/>
+  <text x="170" y="524" fill="#34d399" font-size="24" font-weight="700" text-anchor="middle">OPEN</text>
+  <text x="170" y="600" fill="#d1d5db" font-size="11" text-anchor="middle">15.6" monitor, 1920×1080</text>
+  <path d="M80 310 V450" stroke="#7c2d12" stroke-width="4" fill="none"/>
+  <text x="90" y="390" fill="#7c2d12" font-size="11">HDMI</text>
+  <path d="M330 640 H300 V610" stroke="#6b7280" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+  <text x="338" y="644" fill="#4b5563" font-size="11">USB-C 5 V power</text>
+
+  <!-- Pi and ESP32 power from the UPS -->
+  <path d="M610 480 H600 V440 H210 V316" stroke="#f59e0b" stroke-width="3.5" fill="none"/>
+  <text x="458" y="458" fill="#92400e" font-size="11" text-anchor="middle">UPS DC 5 V → Pi USB-C (barrel to USB-C lead)</text>
+  <path d="M485 406 V425 H660 V450" stroke="#d1d5db" stroke-width="3.5" fill="none"/>
+  <path d="M485 406 V425 H660 V450" stroke="#9ca3af" stroke-width="1" fill="none"/>
+  <text x="572" y="418" fill="#4b5563" font-size="11" text-anchor="middle">UPS USB 5 V (white)</text>
+
+  <text x="24" y="680" fill="#b91c1c" font-size="12" font-weight="600">Never connect 12 V to the Pi or ESP32. The ESP32 and the Pi's UART are 3.3 V logic and connect directly.</text>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#6b7280"/>
+    </marker>
+  </defs>
+</svg>

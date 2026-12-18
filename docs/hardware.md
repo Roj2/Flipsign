@@ -1,96 +1,111 @@
 # Hardware
 
-The interactive wiring diagram is in [circuit.html](circuit.html). Download it and open it in a
-browser.
+![The finished sign showing OPEN, and after a flip showing CLOSED](images/sign-open-closed.webp)
 
-## Parts
+The sign is a 15.6" monitor hanging from an arm on a monitor pole. A gear motor on top of the pole
+turns the monitor on its shaft through a GT2 belt, and the screen switches between the OPEN and
+CLOSED videos. Everything else sits in one weatherproof box next to it.
 
-### Computing and display
+![How the motor turns the monitor](images/mechanism.svg)
 
-| Part | Spec |
+## Parts (as built)
+
+| Part | What was used |
 |---|---|
-| Raspberry Pi 5B | 2 GB, Raspberry Pi OS Bookworm 64-bit |
-| microSD | 32 GB, Class 10 A1 |
-| Pi power supply | 5 V 5 A USB-C (27 W), the official one |
-| HDMI cable | Micro-HDMI to HDMI (the Pi 5 has micro-HDMI) |
-| ESP32 | ESP32-WROOM-32 DevKit, 38-pin, USB-C, CP2102 USB chip |
-| Monitor | RTK M0156-KS 15.6" IPS, 1920×1080 @ 60 Hz, HDMI |
-| RTC battery (recommended) | ML1220 with JST lead, for the Pi 5's J8 connector |
+| Computer | Raspberry Pi 5, 2 GB, with the active cooler, Raspberry Pi OS Bookworm 64-bit |
+| microSD | Lexar 32 GB |
+| Motor controller | ESP32 DevKit, 38-pin, USB-C (ESP-WROOM-32, CP2102 USB chip) |
+| Motor driver | L298N dual H-bridge module |
+| Motor | JGB37-520 gear motor, 12 V, 60 RPM, with encoder (encoder not used) |
+| Drive | GT2 timing pulleys, 20T on the motor and 60T on the monitor shaft, 610 mm GT2 belt |
+| Display | 15.6" portable monitor, 1920×1080 IPS, mini-HDMI and USB-C |
+| Stand | Monitor pole with a clamp-on arm; the monitor hangs from a vertical shaft at the arm's end |
+| Power | BAVIN PC1083 mini DC UPS (AC in; DC 12 V, DC 5 V and USB 5 V out; 10,400 mAh battery) |
+| Enclosure | ZJW IP65 junction box, 255×200×80 mm |
+| Wiring | Dupont jumpers, a barrel-plug pigtail for the 12 V, a barrel-to-USB-C lead for the Pi |
 
-### Motor and drive
-
-| Part | Spec |
-|---|---|
-| DC gear motor | JGB37-520, 12 V, 60 RPM |
-| Motor driver | L298N dual H-bridge, 2 A per channel, with heatsink |
-| Pulleys and belt | GT2 kit 60T (8 mm bore) + 20T (6.35 mm bore), 610 mm belt |
-| Shaft adapter | 8 mm to 20 mm bore, for the large pulley |
-| Pivot shaft | 20 mm stainless rod, 50 cm |
-| Bearings | 2× UCP204 pillow block, 20 mm bore |
-| Limit switches | 2× KW12-3 micro switch with lever |
-
-### Power and enclosure
-
-| Part | Spec |
-|---|---|
-| Main supply | 12 V 5 A (60 W) |
-| Buck converters | LM2596, 12 V → 5 V, 3 A |
-| Frame | 25×25 mm aluminium angle, corner brackets, 20 mm shaft collars |
-| Enclosure | ABS project box, about 200×150 mm |
-| Misc | Dupont jumpers, M3/M4 screws, zip ties, heat shrink |
+The UPS is there on purpose instead of a plain supply with several outputs: it is the emergency
+power system. When the mains drops, its battery keeps the Pi, the ESP32 and the motor running, so
+the sign stays up, the clock keeps time and the schedule still fires.
 
 ## Wiring
 
-> The ESP32 is 3.3 V logic. Never put a 5 V signal on its pins. The Pi's UART is 3.3 V too, so the
-> two connect directly.
+![FlipSign wiring](images/wiring.svg)
+
+> The ESP32 is 3.3 V logic and so is the Pi's UART, so the two connect directly. Never put 12 V or
+> 5 V on a GPIO pin.
 
 ### Pi ↔ ESP32 (UART)
 
 | Pi 5 | Wire | ESP32 |
 |---|---|---|
-| GPIO14 TXD (pin 8) | orange | GPIO16 (Serial2 RX) |
-| GPIO15 RXD (pin 10) | purple | GPIO17 (Serial2 TX) |
-| GND | grey | GND |
+| pin 8, GPIO14 TXD | orange | GPIO16 (Serial2 RX) |
+| pin 10, GPIO15 RXD | purple | GPIO17 (Serial2 TX) |
+| pin 6, GND | grey | GND |
 
-The sketch uses `Serial2` on GPIO16/17 and keeps the USB `Serial` port for debug messages. Earlier
-notes wired the Pi to TX0/RX0 (GPIO1/3); that clashes with the USB port, so use 16/17.
+![Grey, orange and purple jumpers on the Pi's pins 6, 8 and 10](images/pi-uart-header.webp)
 
-### ESP32 → L298N
+![The same three jumpers on the ESP32: GND, G16 and G17](images/esp32-uart-pins.webp)
+
+The sketch uses `Serial2` on GPIO16/17 and keeps the USB `Serial` port for debug messages. Older
+notes and the first circuit drawing used TX0/RX0 (GPIO1/3); those pins are shared with the USB
+port, so use 16/17.
+
+### ESP32 → L298N → motor
 
 | ESP32 | L298N | Function |
 |---|---|---|
 | GPIO25 | IN1 | Direction A |
 | GPIO26 | IN2 | Direction B |
 | GPIO27 | ENA | Speed (PWM, `analogWrite` 200 of 255) |
-| GND | GND | Common ground with the 12 V supply |
-
-On the DevKit V1 these are pins 9, 10 and 11 from the top on the right side.
-
-### L298N → motor and power
+| GND | GND terminal | Common ground |
 
 | L298N | Connects to |
 |---|---|
-| +12V | 12 V supply + |
-| GND | 12 V supply − and ESP32 GND |
-| 5V out | Not used |
+| +12V terminal | UPS DC 12 V (+) |
+| GND terminal | UPS DC 12 V (−) and ESP32 GND |
+| +5V terminal | Not used |
 | OUT1 | Motor **red** (M+) |
 | OUT2 | Motor **white** (M−) |
 
-> On the JGB37-520 the black wire is the encoder's ground, not the motor's. M− is white.
+Take the jumper cap off ENA so the ESP32's PWM sets the speed.
 
-### Limit switches (planned)
+> On the JGB37-520 the black wire belongs to the encoder, not the motor. M− is white. The encoder's
+> other wires (yellow, green, blue) stay unconnected.
 
-| Switch | ESP32 | Purpose |
-|---|---|---|
-| OPEN position | GPIO34 | Stop the motor when the sign is fully open |
-| CLOSED position | GPIO35 | Stop the motor when the sign is fully closed |
+![L298N with the three control jumpers, the 12 V pigtail and the ESP32 ground](images/l298n-wiring.webp)
 
-GPIO34 and 35 are input-only and have no internal pull-ups, so each switch needs an external
-pull-up resistor. The current sketch doesn't read them yet; it stops the motor after 2.9 s.
+### Power
 
-### Pi 5 RTC battery
+| From the UPS | To |
+|---|---|
+| DC 12 V barrel | L298N +12V / GND |
+| DC 5 V barrel | Pi 5 USB-C, through a barrel-to-USB-C lead |
+| USB 5 V | ESP32 USB-C (white cable) |
 
-Plug the ML1220's JST lead into **J8** on the Pi 5. It keeps the clock running through power cuts,
-so the schedule still fires on time when the phone hasn't synced the clock yet.
+The monitor takes its picture from the Pi's micro-HDMI 0 and its power over USB-C.
 
-GPIO21/22 on the ESP32 were reserved for a DS3231 RTC. It isn't used: the schedule runs on the Pi.
+Two limits to know about:
+
+- The Pi 5 wants 5 V 5 A. On a smaller 5 V supply it runs, but it limits its USB ports and may
+  warn about under-voltage. If it reboots under load, use the official 27 W supply.
+- The UPS's 12 V output is rated about 1 A on this model. That is enough to turn the monitor, but a
+  heavier sign or a stalled motor can trip it.
+
+![Inside the box: UPS, ESP32, L298N and Pi 5](images/enclosure.webp)
+
+## Motor timing
+
+The motor runs for 2.9 s on OPEN and 2.9 s in reverse on CLOSE, at PWM 200. That time was tuned on
+the built sign. With a different
+belt, pulley or monitor, change `MOTOR_TIMEOUT` in the sketch until one run turns the monitor
+exactly as far as you want.
+
+There are no limit switches: the motor stops on time, not on position. The ESP32's GPIO34 and 35
+are free for them; both are input-only with no internal pull-ups, so each switch needs an external
+pull-up resistor.
+
+## Pi 5 clock battery (optional)
+
+An ML1220 battery on the Pi 5's **J8** connector keeps the clock through a full power loss. With
+the UPS it's rarely needed, and the page sets the clock from the phone anyway.
