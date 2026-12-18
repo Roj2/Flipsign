@@ -14,6 +14,7 @@ app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024  # 500MB
 
 UPLOAD_FOLDER   = '/home/raymond/flip-sign'
 DEFAULTS_FOLDER = '/home/raymond/flip-sign/defaults'
+VIDEO_SLOTS     = ('OPEN.mp4', 'CLOSED.mp4')
 MPV_SOCKET      = '/tmp/mpvsocket'
 SCHEDULE_FILE   = '/home/raymond/flip-sign/schedule.json'
 UART_PORT       = '/dev/serial0'
@@ -501,9 +502,10 @@ def sync_time():
             return jsonify({'ok': True, 'status': f'Time synced: {dt}'})
         else:
             print(f'[TIME] Sync failed: {result.stderr}')
-            return jsonify({'ok': False, 'status': f'Sync failed: {result.stderr}'})
+            return jsonify({'ok': False, 'status': 'Sync failed, check the Pi log'})
     except Exception as e:
-        return jsonify({'ok': False, 'status': str(e)})
+        print(f'[TIME] Sync error: {e}')
+        return jsonify({'ok': False, 'status': 'Sync failed, check the Pi log'})
 
 
 @app.route('/video')
@@ -545,7 +547,8 @@ def set_schedule():
         print(f"[Schedule] Saved & reset: OPEN {sched['open_time']} / CLOSE {sched['close_time']}")
         return jsonify({'ok': True, 'status': f"Saved: OPEN {sched['open_time']} / CLOSE {sched['close_time']}"})
     except Exception as e:
-        return jsonify({'ok': False, 'status': str(e)})
+        print(f'[Schedule] Save failed: {e}')
+        return jsonify({'ok': False, 'status': 'Could not save the schedule'})
 
 
 @app.route('/schedule/toggle', methods=['POST'])
@@ -562,21 +565,23 @@ def upload():
     try:
         file = request.files['file']
         slot = request.form.get('slot', 'OPEN.mp4')
-        if slot not in ['OPEN.mp4', 'CLOSED.mp4']:
+        if slot not in VIDEO_SLOTS:
             return jsonify({'ok': False, 'status': 'Invalid slot'})
         dest = os.path.join(UPLOAD_FOLDER, slot)
         file.save(dest)
         switch_video(slot)
         return jsonify({'ok': True, 'status': f'{slot} uploaded and playing!'})
     except Exception as e:
-        return jsonify({'ok': False, 'status': str(e)})
+        print(f'[Upload] Failed: {e}')
+        return jsonify({'ok': False, 'status': 'Upload failed'})
 
 
 @app.route('/reset')
 def reset():
     slot = request.args.get('slot', '')
-    slots = ['OPEN.mp4', 'CLOSED.mp4'] if slot == 'all' else [slot]
-    if not slots or (len(slots) == 1 and slots[0] not in ['OPEN.mp4', 'CLOSED.mp4']):
+    # Built from the constants, not the request, so a request can never name another file.
+    slots = [s for s in VIDEO_SLOTS if slot in ('all', s)]
+    if not slots:
         return jsonify({'ok': False, 'status': 'Invalid slot'})
     restored = []
     for s in slots:

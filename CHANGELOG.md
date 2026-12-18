@@ -17,6 +17,13 @@ Versions up to 1.0.0 were rebuilt from the dated copies of `app.py` kept during 
 - A security guide: who can control the sign, the hotspot password, the sudo rule and safe wiring.
 - How the sign is powered: one mini UPS on the mains, with the ESP32 running off the L298N's 5 V.
 
+### Security
+
+- Errors no longer send Python's error text to the phone. The control page shows a short message
+  and the details go to the Pi's log instead.
+- Restoring a default video builds the file name from the two allowed names, never from the
+  request. The old check was already safe, but GitHub's code scanning could not tell.
+
 ### Removed
 
 - The old interactive circuit page. Its wiring was out of date and some of it was wrong: it put
