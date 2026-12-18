@@ -564,8 +564,9 @@ def toggle_schedule():
 def upload():
     try:
         file = request.files['file']
-        slot = request.form.get('slot', 'OPEN.mp4')
-        if slot not in VIDEO_SLOTS:
+        requested = request.form.get('slot', 'OPEN.mp4')
+        slot = next((s for s in VIDEO_SLOTS if s == requested), None)
+        if slot is None:
             return jsonify({'ok': False, 'status': 'Invalid slot'})
         dest = os.path.join(UPLOAD_FOLDER, slot)
         file.save(dest)

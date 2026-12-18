@@ -21,7 +21,7 @@ Versions up to 1.0.0 were rebuilt from the dated copies of `app.py` kept during 
 
 - Errors no longer send Python's error text to the phone. The control page shows a short message
   and the details go to the Pi's log instead.
-- Restoring a default video builds the file name from the two allowed names, never from the
+- Uploading or restoring a video builds the file name from the two allowed names, never from the
   request. The old check was already safe, but GitHub's code scanning could not tell.
 
 ### Removed
