@@ -76,5 +76,7 @@ fire at the wrong moment. Opening the page from a phone with the right time fixe
 
 ## Reporting a problem
 
-This is a personal project with no support promise. If you find a security problem, open an issue
-on GitHub without details and ask for a private way to share them.
+This is a personal project with no support promise. If you find a security problem, report it
+privately: open the repo's **Security** tab and press **Report a vulnerability**
+(<https://github.com/Roj2/Flipsign/security/advisories/new>). Please don't open a public issue
+for it.
