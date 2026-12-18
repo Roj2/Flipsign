@@ -47,7 +47,7 @@ Phone ──Wi-Fi (FlipSign-001)──▶ Raspberry Pi 5
                                 │    └─ UART /dev/serial0 115200 ──▶ ESP32
                                 └─ hostapd + dnsmasq (hotspot, 192.168.4.1)
 ESP32 ── GPIO25/26/27 ──▶ L298N ──▶ 12 V gear motor ──GT2 belt──▶ monitor shaft
-Mini DC UPS ──▶ 12 V to the L298N, 5 V to the Pi and the ESP32
+Mini DC UPS (one plug, 220 V) ──▶ 12 V to the L298N (its 5 V powers the ESP32), 5 V to the Pi, USB 5 V to the monitor
 ```
 
 ![Wiring](docs/images/wiring.svg)

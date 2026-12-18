@@ -20,13 +20,14 @@ CLOSED videos. Everything else sits in one weatherproof box next to it.
 | Drive | GT2 timing pulleys, 20T on the motor and 60T on the monitor shaft, 610 mm GT2 belt |
 | Display | 15.6" portable monitor, 1920×1080 IPS, mini-HDMI and USB-C |
 | Stand | Monitor pole with a clamp-on arm; the monitor hangs from a vertical shaft at the arm's end |
-| Power | BAVIN PC1083 mini DC UPS (AC in; DC 12 V, DC 5 V and USB 5 V out; 10,400 mAh battery) |
+| Power | BAVIN PC1083 mini DC UPS on the 220 V mains (DC 12 V, DC 5 V and USB 5 V out; 10,400 mAh battery). The only supply |
 | Enclosure | ZJW IP65 junction box, 255×200×80 mm |
-| Wiring | Dupont jumpers, a barrel-plug pigtail for the 12 V, a barrel-to-USB-C lead for the Pi |
+| Wiring | Dupont jumpers, a barrel-plug pigtail for the 12 V, a barrel-to-USB-C lead for the Pi, a cut USB-C cable for the ESP32 |
 
 The UPS is there on purpose instead of a plain supply with several outputs: it is the emergency
 power system. When the mains drops, its battery keeps the Pi, the ESP32 and the motor running, so
-the sign stays up, the clock keeps time and the schedule still fires.
+the sign stays up, the clock keeps time and the schedule still fires. It is also the only power
+supply: one plug into the wall, no other power bricks.
 
 ## Wiring
 
@@ -64,7 +65,7 @@ port, so use 16/17.
 |---|---|
 | +12V terminal | UPS DC 12 V (+) |
 | GND terminal | UPS DC 12 V (−) and ESP32 GND |
-| +5V terminal | Not used |
+| +5V terminal | ESP32 power, through the cut USB-C cable (see Power) |
 | OUT1 | Motor **red** (M+) |
 | OUT2 | Motor **white** (M−) |
 
@@ -77,13 +78,19 @@ Take the jumper cap off ENA so the ESP32's PWM sets the speed.
 
 ### Power
 
-| From the UPS | To |
-|---|---|
-| DC 12 V barrel | L298N +12V / GND |
-| DC 5 V barrel | Pi 5 USB-C, through a barrel-to-USB-C lead |
-| USB 5 V | ESP32 USB-C (white cable) |
+Everything runs off the UPS, which is the only thing plugged into the wall.
 
-The monitor takes its picture from the Pi's micro-HDMI 0 and its power over USB-C.
+| From | To |
+|---|---|
+| UPS DC 12 V barrel | L298N +12V / GND |
+| UPS DC 5 V barrel | Pi 5 USB-C, through a barrel-to-USB-C lead |
+| UPS USB 5 V (2 A) | Monitor USB-C power |
+| L298N +5V terminal | ESP32 USB-C, through a white USB-C cable cut open: its 5 V wire on +5V, its ground on GND |
+
+The ESP32 draws very little, so the L298N's on-board 5 V regulator powers it from the motor's
+12 V. That leaves the UPS's USB port free for the monitor, which takes its picture from the Pi's
+micro-HDMI 0. Keep the 5V-enable jumper on the L298N in place: it turns that regulator on, and
+it's only safe with 12 V or less on the +12V terminal.
 
 Two limits to know about:
 

@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 700" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
-  <rect width="980" height="700" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 720" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <rect width="980" height="720" fill="#ffffff"/>
   <text x="24" y="34" fill="#111827" font-size="17" font-weight="700">FlipSign wiring (power OFF while wiring)</text>
-  <text x="24" y="54" fill="#4b5563" font-size="12">Wire colours are the ones on the prototype. The mini UPS powers everything, so the grounds are joined.</text>
+  <text x="24" y="54" fill="#4b5563" font-size="12">Wire colours are the ones on the prototype. One mini UPS on the 220 V mains powers everything, so the grounds are joined.</text>
 
   <!-- Raspberry Pi 5 -->
   <rect x="30" y="80" width="250" height="230" rx="12" fill="#1f6f43"/>
@@ -60,8 +60,7 @@
   <g font-size="11" fill="#ffffff" text-anchor="middle"><text x="740" y="334">+12V</text><text x="800" y="334">GND</text><text x="860" y="334">+5V</text></g>
   <g fill="#e5e7eb"><circle cx="690" cy="160" r="6"/><circle cx="690" cy="190" r="6"/><circle cx="690" cy="220" r="6"/>
     <circle cx="920" cy="160" r="6"/><circle cx="920" cy="200" r="6"/>
-    <circle cx="740" cy="350" r="6"/><circle cx="800" cy="350" r="6"/><circle cx="860" cy="350" r="6" stroke="#6b7280" stroke-width="2"/></g>
-  <text x="860" y="372" fill="#6b7280" font-size="11" text-anchor="middle">not used</text>
+    <circle cx="740" cy="350" r="6"/><circle cx="800" cy="350" r="6"/><circle cx="860" cy="350" r="6"/></g>
 
   <!-- ESP32 GND to L298N GND (hops over +12V) -->
   <path d="M590 280 H640 V390 H732 a8 8 0 0 1 16 0 H800" stroke="#111827" stroke-width="4" fill="none"/>
@@ -77,7 +76,7 @@
   <text x="748" y="440" fill="#dc2626" font-size="11">+</text>
   <text x="808" y="440" fill="#111827" font-size="11">−</text>
   <path d="M715 610 V570" stroke="#6b7280" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
-  <text x="715" y="626" fill="#4b5563" font-size="11" text-anchor="middle">AC 85–265 V in</text>
+  <text x="745" y="626" fill="#4b5563" font-size="11" text-anchor="start">AC 220 V in</text>
 
   <!-- Motor -->
   <rect x="845" y="450" width="110" height="120" rx="10" fill="#e5e7eb" stroke="#6b7280" stroke-width="2"/>
@@ -97,17 +96,18 @@
   <text x="170" y="600" fill="#d1d5db" font-size="11" text-anchor="middle">15.6" monitor, 1920×1080</text>
   <path d="M80 310 V450" stroke="#7c2d12" stroke-width="4" fill="none"/>
   <text x="90" y="390" fill="#7c2d12" font-size="11">HDMI</text>
-  <path d="M330 640 H300 V610" stroke="#6b7280" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
-  <text x="338" y="644" fill="#4b5563" font-size="11">USB-C 5 V power</text>
+  <path d="M640 570 V645 H290 V610" stroke="#22c55e" stroke-width="3.5" fill="none"/>
+  <text x="465" y="662" fill="#166534" font-size="11" text-anchor="middle">UPS USB 5 V 2 A → monitor USB-C</text>
 
   <!-- Pi and ESP32 power from the UPS -->
   <path d="M610 480 H600 V440 H210 V316" stroke="#f59e0b" stroke-width="3.5" fill="none"/>
   <text x="458" y="458" fill="#92400e" font-size="11" text-anchor="middle">UPS DC 5 V → Pi USB-C (barrel to USB-C lead)</text>
-  <path d="M485 406 V425 H660 V450" stroke="#d1d5db" stroke-width="3.5" fill="none"/>
-  <path d="M485 406 V425 H660 V450" stroke="#9ca3af" stroke-width="1" fill="none"/>
-  <text x="572" y="418" fill="#4b5563" font-size="11" text-anchor="middle">UPS USB 5 V (white)</text>
+  <!-- ESP32 power from the L298N's 5 V regulator, through a cut USB-C cable -->
+  <path d="M860 350 V412 H808 a8 8 0 0 0 -16 0 H748 a8 8 0 0 0 -16 0 H485 V406" stroke="#d1d5db" stroke-width="4" fill="none"/>
+  <path d="M860 350 V412 H808 a8 8 0 0 0 -16 0 H748 a8 8 0 0 0 -16 0 H485 V406" stroke="#9ca3af" stroke-width="1" fill="none"/>
+  <text x="608" y="428" fill="#4b5563" font-size="11" text-anchor="middle">L298N +5V → ESP32 USB-C (cut white cable)</text>
 
-  <text x="24" y="680" fill="#b91c1c" font-size="12" font-weight="600">Never connect 12 V to the Pi or ESP32. The ESP32 and the Pi's UART are 3.3 V logic and connect directly.</text>
+  <text x="24" y="702" fill="#b91c1c" font-size="12" font-weight="600">Never connect 12 V to the Pi or ESP32. The ESP32 and the Pi's UART are 3.3 V logic and connect directly.</text>
 
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
