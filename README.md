@@ -58,7 +58,9 @@ Mini DC UPS ──▶ 12 V to the L298N, 5 V to the Pi and the ESP32
 
 ## Status
 
-All working on the built sign, May 2026.
+All working on the built sign, May 2026. The demo videos show the whole system end to end: a phone
+joins the FlipSign-001 hotspot, opens the page the Pi serves at `192.168.4.1:5000`, syncs the clock,
+and OPEN NOW / CLOSE NOW turn the monitor and switch the video.
 
 | Part | State |
 |---|---|
