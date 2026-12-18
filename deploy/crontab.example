@@ -1,0 +1,4 @@
+# crontab -e on the Pi, as the user that owns ~/flip-sign.
+# The hotspot loses its static IP on reboot, so it is added back here before dnsmasq restarts.
+@reboot sleep 8 && sudo ip addr add 192.168.4.1/24 dev wlan0 && sudo systemctl restart dnsmasq
+@reboot sleep 10 && /home/raymond/flip-sign/venv/bin/python3 /home/raymond/flip-sign/app.py >> /home/raymond/flip-sign/app.log 2>&1 &
