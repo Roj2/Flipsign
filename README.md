@@ -91,12 +91,14 @@ and OPEN NOW / CLOSE NOW turn the monitor and switch the video.
 | [Hardware](docs/hardware.md) | Parts as built, wiring diagram and photos, power, motor timing |
 | [Setup](docs/setup.md) | Pi OS, UART, hotspot, the app, auto-start, ESP32 in Arduino IDE |
 | [Architecture](docs/architecture.md) | Files on the Pi, HTTP API, the open/close sequence, scheduler |
+| [Security](docs/security.md) | Who can control the sign, the hotspot password, the sudo rule, safe wiring |
 | [User guide](docs/user-guide.md) | For the shop owner: connecting, flipping, uploading, troubleshooting |
 
 ## Known limitations
 
 - **No login.** Anyone who joins the hotspot can flip the sign, upload videos and set the Pi's
-  clock. The hotspot password is the only gate, so change the default.
+  clock. The hotspot password is the only gate, so change the default. See
+  [Security](docs/security.md).
 - Paths are fixed to `/home/raymond/flip-sign`. Using another user means editing the constants at
   the top of `pi/app.py`.
 - The motor stops on a timer, not at a limit switch, so a slipping belt can leave the sign short.
